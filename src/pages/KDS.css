@@ -1,28 +1,62 @@
-/* KDS Layout - Premium Design */
+/* ==========================================================================
+   KDS (Kitchen Display System) — Samsung One UI + Glassmorphism Redesign
+   - Focus Blocks (20px radius, frosted glass depth)
+   - Viewing Area (Header + Specs) vs Interaction Area (Bottom Ready Action)
+   - High-Contrast Glanceability (< 1.5s read time from 1.5-2m)
+   - Color-coded Glassmorphism: Orange (COMER AQUÍ) | Blue (LLEVAR)
+   ========================================================================== */
+
 .kds-container {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.25rem;
   height: 100%;
+  padding: 0.25rem;
+  /* Fondo ambiental sutil para que el Glassmorphism refracte profundidad */
+  background:
+    radial-gradient(circle at 12% 18%, rgba(249, 115, 22, 0.12), transparent 42%),
+    radial-gradient(circle at 88% 22%, rgba(59, 130, 246, 0.12), transparent 45%),
+    radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.06), transparent 50%);
 }
 
+/* --- VIEWING AREA: HEADER PRINCIPAL --- */
 .kds-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px dashed rgba(255,255,255,0.1);
-  padding-bottom: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1.25rem;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .kds-header h1 {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--primary-color);
+  color: #f8fafc;
   margin: 0;
+  font-size: 1.5rem;
   font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
+.kds-header p {
+  margin: 0;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.18);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  color: #fdba74;
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+/* --- EMPTY STATE --- */
 .kds-empty {
   grid-column: 1 / -1;
   display: flex;
@@ -31,113 +65,195 @@
   justify-content: center;
   height: 400px;
   color: var(--text-secondary);
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(12px);
+  border-radius: 24px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
 }
 
 .kds-empty h2 {
-  margin-top: 1.5rem;
-  color: var(--text-primary);
-  font-weight: 600;
+  margin-top: 1.25rem;
+  color: #f8fafc;
+  font-weight: 700;
+  font-size: 1.4rem;
 }
 
+/* --- GRID DE FOCUS BLOCKS --- */
 .kds-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 1.15rem;
   overflow-y: auto;
   padding-bottom: 2rem;
-  padding-right: 0.5rem;
+  padding-right: 0.25rem;
+  align-items: start;
 }
 
+/* --- TARJETA BASE (ONE UI FOCUS BLOCK + GLASSMORPHISM) --- */
 .kds-card {
-  background-color: var(--surface-color);
-  border-radius: var(--border-radius-sm);
-  padding: 0.5rem;
+  border-radius: 22px;
+  padding: 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-  border-top: 4px solid var(--border-color);
-  transition: transform var(--transition-speed) var(--spring-easing);
+  gap: 0.85rem;
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
   cursor: grab;
+  position: relative;
+  overflow: hidden;
+}
+
+.kds-card:active {
+  cursor: grabbing;
 }
 
 .kds-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--box-shadow-lg);
+  transform: translateY(-3px);
 }
 
-/* Colores de estado */
-.kds-card.status-pendiente {
-  border-top-color: var(--danger-color);
+/* TONALIDAD ANARANJADA GLASSMORPHISM -> COMER AQUÍ (LOCAL) */
+.kds-card.card-local {
+  background: linear-gradient(
+    145deg,
+    rgba(249, 115, 22, 0.26) 0%,
+    rgba(194, 65, 12, 0.14) 55%,
+    rgba(23, 23, 28, 0.72) 100%
+  );
+  border: 1.5px solid rgba(251, 146, 60, 0.48);
+  border-top: 6px solid #f97316;
+  box-shadow:
+    0 12px 32px rgba(249, 115, 22, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
+/* TONALIDAD AZUL GLASSMORPHISM -> LLEVAR */
+.kds-card.card-llevar {
+  background: linear-gradient(
+    145deg,
+    rgba(59, 130, 246, 0.28) 0%,
+    rgba(29, 78, 216, 0.15) 55%,
+    rgba(15, 23, 42, 0.75) 100%
+  );
+  border: 1.5px solid rgba(96, 165, 250, 0.48);
+  border-top: 6px solid #3b82f6;
+  box-shadow:
+    0 12px 32px rgba(59, 130, 246, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Animación sutil cuando está en preparación */
 .kds-card.status-preparando {
-  border-top-color: var(--warning-color);
-  animation: pulse-border 2s infinite;
+  box-shadow:
+    0 0 0 2px rgba(245, 158, 11, 0.55),
+    0 14px 34px rgba(245, 158, 11, 0.22);
 }
 
-@keyframes pulse-border {
-  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
-}
-
+/* --- CABECERA DE TARJETA (VIEWING AREA) --- */
 .kds-card-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: rgba(0,0,0,0.2);
-  padding: 0.25rem 0.5rem;
-  border-radius: 4px;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.kds-card-header h3 {
+.kds-card-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.kds-card-header-top h3 {
   margin: 0;
-  font-size: 1.1rem;
-  color: var(--text-primary);
-  font-weight: 800;
+  font-size: 1.32rem;
+  line-height: 1.2;
+  color: #ffffff;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  word-break: break-word;
+}
+
+.kds-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.badge-local,
+.badge-llevar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .badge-local {
-  display: inline-block;
-  background-color: #ef4444; /* Rojo llamativo */
-  color: white;
-  padding: 0.15rem 0.4rem;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  background: rgba(249, 115, 22, 0.28);
+  color: #ffedd5;
+  border: 1.5px solid rgba(251, 146, 60, 0.75);
 }
 
 .badge-llevar {
-  display: inline-block;
-  background-color: #3b82f6; /* Azul brillante */
-  color: white;
-  padding: 0.15rem 0.4rem;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  background: rgba(59, 130, 246, 0.28);
+  color: #dbeafe;
+  border: 1.5px solid rgba(96, 165, 250, 0.75);
 }
 
+/* --- TIMER DE URGENCIA --- */
 .kds-time-bar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  font-size: 0.85rem;
-  color: var(--text-primary);
-  font-weight: 700;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
+.kds-time-bar.urgency-normal {
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.kds-time-bar.urgency-warning {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+  border: 1.5px solid rgba(245, 158, 11, 0.7);
+}
+
+.kds-time-bar.urgency-critical {
+  background: rgba(239, 68, 68, 0.32);
+  color: #fecaca;
+  border: 1.5px solid rgba(248, 113, 113, 0.85);
+  animation: pulse-timer 1.6s infinite;
+}
+
+.kds-time-bar.urgency-future {
+  background: rgba(168, 85, 247, 0.25);
+  color: #e9d5ff;
+  border: 1px solid rgba(192, 132, 252, 0.55);
+}
+
+@keyframes pulse-timer {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+/* --- LISTA DE PLATILLOS --- */
 .kds-items {
   flex-grow: 1;
-  background-color: #fff;
-  border-radius: 4px;
-  overflow: hidden;
-  color: #000;
 }
 
 .kds-items ul {
@@ -146,249 +262,219 @@
   margin: 0;
   display: flex;
   flex-direction: column;
+  gap: 0.65rem;
 }
 
-.kds-items li {
-  font-size: 1rem;
-  line-height: 1.2;
+.kds-item-row {
   display: flex;
   flex-direction: column;
-  padding: 0.25rem 0.5rem;
-  border-bottom: 1px solid #ddd;
-}
-.kds-items li:nth-child(even) {
-  background-color: #f4f4f5;
+  gap: 0.55rem;
+  padding: 0.8rem 0.85rem;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  min-height: 52px; /* Touch target One UI */
 }
 
-.kds-items li:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.kds-item-row:hover {
+  background: rgba(15, 23, 42, 0.68);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.kds-item-row.is-checked {
+  opacity: 0.42;
+  background: rgba(15, 23, 42, 0.28);
+  text-decoration: line-through;
 }
 
 .kds-item-main {
   display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
 }
 
+/* Checkbox táctil grande para cocina */
+.kds-checkbox {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 9px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  transition: all 0.15s ease;
+}
+
+.kds-checkbox.checked {
+  background: #22c55e;
+  border-color: #4ade80;
+}
+
+/* Cantidad destacada tipo badge */
 .kds-qty {
-  color: #d92121;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 36px;
+  padding: 0 0.5rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
   font-weight: 900;
-  font-size: 1.1rem;
-  min-width: 25px;
+  font-size: 1.35rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.kds-item-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  flex: 1;
 }
 
 .kds-name {
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: #000;
+  font-weight: 800;
+  font-size: 1.22rem;
+  line-height: 1.28;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
 }
 
+/* --- ESPECIFICACIONES / SALSAS / ACOMPAÑANTES (GRANDES Y LEGIBLES) --- */
 .kds-addons {
   display: flex;
   flex-direction: column;
-  padding-left: 1.5rem;
-  gap: 0.15rem;
-  margin-top: 0.15rem;
+  gap: 0.45rem;
+  padding-left: 2.65rem;
 }
 
-.kds-addon-badge {
-  font-size: 1.25rem;
-  font-weight: 900;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  color: #000;
-  display: inline-block;
+.kds-spec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   width: fit-content;
-  border: 2px solid #000;
-  box-shadow: 2px 2px 0px rgba(0,0,0,1);
+  max-width: 100%;
+  padding: 0.42rem 0.8rem;
+  border-radius: 10px;
+  font-size: 1.06rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
 }
 
-.var-badge {
-  background-color: #c4b5fd; /* Morado claro brillante */
+.kds-spec-pill.spec-sauce {
+  background: rgba(249, 115, 22, 0.24);
+  color: #ffedd5;
+  border: 1.5px solid rgba(251, 146, 60, 0.65);
 }
 
-.sauce-badge {
-  background-color: #4ade80; /* Verde brillante */
+.kds-spec-pill.spec-sides {
+  background: rgba(16, 185, 129, 0.22);
+  color: #d1fae5;
+  border: 1.5px solid rgba(52, 211, 153, 0.6);
 }
 
+.kds-spec-pill.spec-variation {
+  background: rgba(139, 92, 246, 0.24);
+  color: #ede9fe;
+  border: 1.5px solid rgba(167, 139, 250, 0.6);
+}
+
+.kds-spec-pill.spec-extra,
+.kds-spec-pill.spec-added {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+  border: 1.5px solid rgba(56, 189, 248, 0.6);
+}
+
+/* --- COMENTARIO / ALERTA "OJO" --- */
 .kds-comment-container {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-  margin-left: 3.5rem; /* Indentar igual que addons */
-  background-color: #fffb00; /* Amarillo neon altísimo contraste */
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  border: 2px solid #000;
-  box-shadow: 2px 2px 0px #000;
+  gap: 0.6rem;
+  margin-left: 2.65rem;
+  background: rgba(250, 204, 21, 0.22);
+  border: 1.5px solid rgba(250, 204, 21, 0.8);
+  padding: 0.6rem 0.85rem;
+  border-radius: 12px;
 }
 
 .kds-comment-icon {
-  font-size: 1.5rem;
+  color: #fde047;
+  flex-shrink: 0;
 }
 
 .kds-comment-text {
-  font-size: 1.2rem;
-  color: #000;
+  font-size: 1.05rem;
+  color: #fef08a;
   font-weight: 900;
+  line-height: 1.25;
   text-transform: uppercase;
 }
 
+/* --- INTERACTION AREA: BOTÓN TÁCTIL INFERIOR (SAMSUNG ONE UI) --- */
 .kds-actions {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px dashed rgba(255,255,255,0.1);
+  margin-top: 0.25rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-.kds-actions button {
+.ready-btn {
   width: 100%;
-  padding: 1.1rem;
+  min-height: 54px;
+  padding: 0.85rem 1.25rem;
   font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-
-.ready-btn {
-  background-color: var(--success-color);
-  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.28), rgba(22, 163, 74, 0.35));
+  color: #dcfce7;
+  border: 1.5px solid rgba(74, 222, 128, 0.7);
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 4px 14px rgba(34, 197, 94, 0.2);
 }
 
 .ready-btn:hover {
-  background-color: #238636;
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.42), rgba(22, 163, 74, 0.5));
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(34, 197, 94, 0.3);
 }
 
-.kds-addon-text {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: #444;
-}
-.kds-card-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.ready-btn {
-  padding: 0.5rem;
-  font-size: 1rem;
+.ready-btn:active {
+  transform: scale(0.98);
 }
 
-/* Estilos Premium y Sutiles por tipo de orden */
-.kds-card.card-local {
-  background-color: var(--surface-color);
-  border: 1px solid rgba(246, 167, 75, 0.2);
-  border-top: 4px solid var(--primary-color);
-}
-.kds-card.card-local .badge-local {
-  background-color: rgba(246, 167, 75, 0.15);
-  color: var(--primary-color);
-  border: 1px solid rgba(246, 167, 75, 0.3);
+/* --- ÓRDENES AGENDADAS --- */
+.kds-future-title {
+  margin: 0.5rem 0 0 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #cbd5e1;
+  padding-left: 0.25rem;
 }
 
-.kds-card.card-llevar {
-  background-color: var(--surface-color);
-  border: 1px solid rgba(59, 130, 246, 0.2);
-  border-top: 4px solid #3b82f6;
-}
-.kds-card.card-llevar .badge-llevar {
-  background-color: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-}
-
-/* KDS Items list adaptado al Dark Mode */
-.kds-items {
-  flex-grow: 1;
-  background-color: transparent !important;
-  color: var(--text-primary) !important;
-  margin-top: 0.5rem;
-}
-
-.kds-items li {
-  font-size: 1.05rem !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
-  padding: 0.5rem !important;
-}
-.kds-items li:nth-child(even) {
-  background-color: rgba(255, 255, 255, 0.02) !important;
-}
-
-.kds-name {
-  color: var(--text-primary) !important;
-}
-
-.kds-qty {
-  color: var(--primary-color) !important;
-  background: transparent !important;
-  font-size: 1.2rem !important;
-  padding: 0 !important;
-  min-width: 30px !important;
-  text-align: left !important;
-}
-
-/* Addons sutiles */
-.kds-addon-text {
-  color: var(--text-secondary) !important;
-  font-size: 0.85rem !important;
-}
-
-/* Botón Listo Premium */
-.ready-btn {
-  background-color: rgba(46, 160, 67, 0.1) !important;
-  color: #4ade80 !important;
-  border: 1px solid rgba(46, 160, 67, 0.4) !important;
-  border-radius: var(--border-radius-sm) !important;
-  transition: all 0.2s ease;
-  font-weight: 600 !important;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.5rem;
-}
-.ready-btn:hover {
-  background-color: rgba(46, 160, 67, 0.2) !important;
-}
-
-/* Arreglar cabecera */
-.kds-card-title {
-  display: flex;
-  flex-direction: row;
-  align-items: center !important;
-  gap: 0.5rem !important;
-  width: 100%;
-}
-.kds-card-title h3 {
-  font-size: 1.1rem !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
-}
-.kds-card-header {
-  background: transparent !important;
-  padding: 0 !important;
-  align-items: flex-start !important;
-}
-.kds-time-bar {
-  background: transparent !important;
-  padding: 0 !important;
-  color: var(--text-secondary) !important;
-  margin-top: 0 !important;
-}
-.kds-comment-container {
-  background-color: rgba(234, 179, 8, 0.1) !important;
-  border: 1px solid rgba(234, 179, 8, 0.4) !important;
-  box-shadow: none !important;
-  padding: 0.5rem !important;
-}
-.kds-comment-text {
-  color: #fef08a !important;
-  font-size: 0.9rem !important;
+@media (max-width: 640px) {
+  .kds-grid {
+    grid-template-columns: 1fr;
+  }
+  .kds-addons,
+  .kds-comment-container {
+    padding-left: 0.5rem;
+    margin-left: 0.5rem;
+  }
 }

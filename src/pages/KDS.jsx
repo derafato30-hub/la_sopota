@@ -5,7 +5,7 @@ import { collection, query, where, onSnapshot, doc, updateDoc, orderBy } from 'f
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { logAuditAction } from '../utils/auditLogger';
-import { ChefHat, CheckCircle, Clock } from 'lucide-react';
+import { ChefHat, CheckCircle, Clock, Utensils, ShoppingBag, Flame, PlusCircle, AlertTriangle } from 'lucide-react';
 import './KDS.css';
 
 export default function KDS() {
@@ -125,11 +125,22 @@ export default function KDS() {
     }
   };
 
-  const getElapsedTime = (timestamp) => {
-    if (!timestamp) return '0 min';
+  const getElapsedMinutes = (timestamp) => {
+    if (!timestamp) return 0;
     const diffMs = Date.now() - timestamp.toMillis();
-    const diffMins = Math.floor(diffMs / 60000);
-    return `${diffMins} min`;
+    return Math.max(0, Math.floor(diffMs / 60000));
+  };
+
+  const getElapsedTime = (timestamp) => {
+    return `${getElapsedMinutes(timestamp)} min`;
+  };
+
+  const getUrgencyClass = (timestamp, isFuture) => {
+    if (isFuture) return 'urgency-future';
+    const mins = getElapsedMinutes(timestamp);
+    if (mins >= 18) return 'urgency-critical';
+    if (mins >= 10) return 'urgency-warning';
+    return 'urgency-normal';
   };
 
   const isScheduledForFuture = (scheduledTimeStr) => {
@@ -142,51 +153,169 @@ export default function KDS() {
 
   const getOrderBadge = (type) => {
     if (type === 'LOCAL') {
-      return <span className="badge-local">COMER AQUÍ</span>;
+      return (
+        <span className="badge-local">
+          <Utensils size={14} /> COMER AQUÍ
+        </span>
+      );
     } else {
-      return <span className="badge-llevar">LLEVAR</span>;
+      return (
+        <span className="badge-llevar">
+          <ShoppingBag size={14} /> LLEVAR
+        </span>
+      );
     }
   };
   
   const getCardTypeClass = (type) => {
     return type === 'LOCAL' ? 'card-local' : 'card-llevar';
   };
-const parseItemName = (fullName) => {
-    let baseName = fullName;
+
+  const joinSpanishList = (rawList) => {
+    const items = rawList
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (items.length === 0) return '';
+    if (items.length === 1) return items[0];
+    if (items.length === 2) return `${items[0]} y ${items[1]}`;
+    return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+  };
+
+  const formatKitchenItem = (fullName, qty = 1) => {
+    let baseName = (fullName || '').trim();
     let variation = null;
     let sauces = null;
-    let tortillasOrExtras = null;
+    let sides = null;
+    let extraNotes = null;
 
-    // Match [Salsas: ...] OR just [...] for Daily Menu sides
-    const sauceMatch = baseName.match(/\[Salsas: (.*?)\]/);
+    // 1. Extraer [Salsas: ...] o [...] (acompañantes de Plato del Día / Pollo)
+    const sauceMatch = baseName.match(/\[Salsas:\s*(.*?)\]/i);
     if (sauceMatch) {
-      sauces = sauceMatch[1];
+      sauces = sauceMatch[1].trim();
       baseName = baseName.replace(sauceMatch[0], '').trim();
     } else {
-      const sidesMatch = baseName.match(/\[(.*?)\]/);
-      if (sidesMatch) {
-        sauces = sidesMatch[1];
-        baseName = baseName.replace(sidesMatch[0], '').trim();
+      const bracketMatch = baseName.match(/\[(.*?)\]/);
+      if (bracketMatch) {
+        sides = bracketMatch[1].trim();
+        baseName = baseName.replace(bracketMatch[0], '').trim();
       }
     }
 
+    // 2. Extraer variación entre paréntesis (...)
     const varMatch = baseName.match(/\((.*?)\)/);
     if (varMatch) {
-      variation = varMatch[1];
+      variation = varMatch[1].trim();
       baseName = baseName.replace(varMatch[0], '').trim();
     }
 
-    // Match "+ 3 Tortillas" or similar at the end
-    const plusMatch = baseName.match(/\+ (.*)/);
+    // 3. Extraer "+ ..." al final y omitir "3 Tortillas" / "X Tortillas" que ya vienen por defecto en almuerzos
+    const plusMatch = baseName.match(/\+\s*(.*)/);
     if (plusMatch) {
-      tortillasOrExtras = plusMatch[1];
+      const plusContent = plusMatch[1].trim();
+      const isDefaultTortillas = /^\d+\s*tortillas?$/i.test(plusContent);
+      if (!isDefaultTortillas) {
+        extraNotes = plusContent;
+      }
       baseName = baseName.replace(plusMatch[0], '').trim();
     }
 
-    // Clean up any trailing hyphens or spaces
-    baseName = baseName.replace(/-\s*$/, '').trim();
+    // Limpiar guiones sueltos al final o entre partes
+    baseName = baseName.replace(/\s*-\s*$/, '').replace(/\s{2,}/g, ' ').trim();
 
-    return { baseName, variation, sauces, tortillasOrExtras };
+    const lowerBase = baseName.toLowerCase();
+    const lowerVar = (variation || '').toLowerCase();
+
+    // CASO A: ALITAS -> "1 orden de 6 Alitas" + "en Salsa BBQ y Buffalo"
+    if (lowerBase.includes('alita')) {
+      const countMatch = (variation || baseName).match(/(\d+)/);
+      const pieceCount = countMatch ? countMatch[1] : null;
+      const ordenLabel = qty === 1 ? 'orden' : 'órdenes';
+      const displayTitle = pieceCount
+        ? `${ordenLabel} de ${pieceCount} Alitas`
+        : `${ordenLabel} de Alitas`;
+
+      return {
+        displayTitle,
+        saucesText: sauces ? `en ${sauces.includes(',') ? 'Salsas' : 'Salsa'} ${joinSpanishList(sauces)}` : null,
+        sidesText: sides ? `con ${joinSpanishList(sides)}` : null,
+        variationBadge: null,
+        extraNotes,
+        categoryTag: 'ALITAS'
+      };
+    }
+
+    // CASO B: PLATO DEL DÍA / ALMUERZO -> "Plato Completo de Carne Asada" + acompañantes grandes (sin tortillas)
+    if (lowerBase.includes('plato del día') || lowerBase.includes('plato del dia')) {
+      const carne = baseName.replace(/plato del d[ií]a\s*-?\s*/i, '').trim();
+      let sizeText = 'Plato del Día';
+      if (lowerVar.includes('completo')) sizeText = 'Plato Completo';
+      else if (lowerVar.includes('medio')) sizeText = 'Medio Plato';
+
+      const displayTitle = carne ? `${sizeText} de ${carne}` : sizeText;
+      return {
+        displayTitle,
+        saucesText: sauces ? `en Salsa ${joinSpanishList(sauces)}` : null,
+        sidesText: sides ? `con ${joinSpanishList(sides)}` : null,
+        variationBadge: null,
+        extraNotes,
+        categoryTag: 'ALMUERZO'
+      };
+    }
+
+    // CASO C: POLLO -> "porción completa de Pechuga/Pierna con Tajadas" o "media de Muslo con Papas"
+    if (lowerBase.includes('pollo')) {
+      const combined = `${baseName} ${variation || ''} ${sides || ''}`.trim();
+      const lowerComb = combined.toLowerCase();
+
+      let portion = '';
+      if (lowerComb.includes('completa') || lowerComb.includes('completo') || lowerComb.includes('entera') || lowerComb.includes('entero')) {
+        portion = 'porción completa de ';
+      } else if (lowerComb.includes('media') || lowerComb.includes('medio') || lowerComb.includes('1/2')) {
+        portion = 'media de ';
+      }
+
+      // Limpiar palabras redundantes para construir frase natural
+      let cleanDetail = (variation || baseName)
+        .replace(/pollo\s*(frito|asado|a la plancha)?/i, '')
+        .replace(/\b(porci[oó]n\s*)?(completa|completo|entera|entero|media|medio|1\/2)\b/i, '')
+        .replace(/^\s*[-–/]\s*|\s*[-–/]\s*$/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+
+      // Si el acompañante venía separado con "-" dentro de la variación (ej: "Pechuga/Pierna - Tajadas")
+      let detectedSides = sides;
+      if (!detectedSides && /\s+-\s+/.test(cleanDetail)) {
+        const parts = cleanDetail.split(/\s+-\s+/);
+        cleanDetail = parts[0].trim();
+        detectedSides = parts.slice(1).join(', ').trim();
+      }
+
+      // Si baseName tenía "Pollo Frito" etc., conservar el estilo si no quedó detalle
+      const polloPrefix = portion ? portion : `${baseName} `;
+      const displayTitle = cleanDetail
+        ? `${polloPrefix}${cleanDetail}`.replace(/\s{2,}/g, ' ').trim()
+        : baseName;
+
+      return {
+        displayTitle,
+        saucesText: sauces ? `en Salsa ${joinSpanishList(sauces)}` : null,
+        sidesText: detectedSides ? `con ${joinSpanishList(detectedSides)}` : null,
+        variationBadge: null,
+        extraNotes,
+        categoryTag: 'POLLO'
+      };
+    }
+
+    // CASO GENERAL (Sopas, Bebidas, Otros platillos)
+    return {
+      displayTitle: baseName,
+      saucesText: sauces ? `en Salsa ${joinSpanishList(sauces)}` : null,
+      sidesText: sides ? `con ${joinSpanishList(sides)}` : null,
+      variationBadge: variation,
+      extraNotes,
+      categoryTag: 'GENERAL'
+    };
   };
 
   const activeOrders = [];
@@ -227,55 +356,64 @@ const parseItemName = (fullName) => {
       }}
     >
       <div className="kds-card-header">
-        <div className="kds-card-title">
-          <h3>{order.clientName}</h3>
-          {getOrderBadge(order.orderType)}
+        <div className="kds-card-header-top">
+          <h3 title={order.clientName}>{order.clientName}</h3>
+          <div className={`kds-time-bar ${getUrgencyClass(order.createdAt, isFuture)}`}>
+            <Clock size={16} />
+            <span>{isFuture ? order.scheduledTime : getElapsedTime(order.createdAt)}</span>
+          </div>
         </div>
-        <div className="kds-time-bar">
-          <Clock size={14} />
-          <span>{isFuture ? order.scheduledTime : getElapsedTime(order.createdAt)}</span>
+        <div className="kds-card-badges">
+          {getOrderBadge(order.orderType)}
         </div>
       </div>
 
       <div className="kds-items">
         <ul>
           {order.items.map((item, idx) => {
-            const { baseName, variation, sauces, tortillasOrExtras } = parseItemName(item.name);
+            const { displayTitle, saucesText, sidesText, variationBadge, extraNotes } = formatKitchenItem(item.name, item.qty);
             const isChecked = item.checked;
             
             return (
               <li 
                 key={idx}
+                className={`kds-item-row ${isChecked ? 'is-checked' : ''}`}
                 onClick={() => toggleItemCheck(order, idx)}
-                style={{
-                  cursor: 'pointer',
-                  opacity: isChecked ? 0.4 : 1,
-                  textDecoration: isChecked ? 'line-through' : 'none',
-                  backgroundColor: isChecked ? 'rgba(0,0,0,0.2)' : undefined,
-                  transition: 'all 0.2s',
-                  borderRadius: '4px'
-                }}
               >
-                <div className="kds-item-main" style={{display: 'flex', alignItems: 'center', gap: '0.75rem'}}>
-                  <input 
-                    type="checkbox"
-                    checked={!!isChecked}
-                    readOnly
-                    style={{ transform: 'scale(1.5)', margin: 0, cursor: 'pointer' }}
-                  />
-                  <span className="kds-qty">{item.qty}x</span>
-                  <span className="kds-name">{baseName}</span>
+                <div className="kds-item-main">
+                  <div className={`kds-checkbox ${isChecked ? 'checked' : ''}`}>
+                    {isChecked && <CheckCircle size={18} strokeWidth={3} />}
+                  </div>
+                  <span className="kds-qty">{item.qty}</span>
+                  <div className="kds-item-text-group">
+                    <span className="kds-name">{displayTitle}</span>
+                    {variationBadge && (
+                      <span className="kds-spec-pill spec-variation">{variationBadge}</span>
+                    )}
+                  </div>
                 </div>
                 
-                {(variation || sauces || tortillasOrExtras || (item.addedExtras && item.addedExtras.length > 0)) && (
+                {(saucesText || sidesText || extraNotes || (item.addedExtras && item.addedExtras.length > 0)) && (
                   <div className="kds-addons">
-                    {variation && <span className="kds-addon-text var-text">🔹 {variation}</span>}
-                    {sauces && <span className="kds-addon-text sauce-text">🥗 {sauces}</span>}
-                    {tortillasOrExtras && <span className="kds-addon-text extra-text">🌮 {tortillasOrExtras}</span>}
+                    {saucesText && (
+                      <span className="kds-spec-pill spec-sauce">
+                        <Flame size={16} /> {saucesText}
+                      </span>
+                    )}
+                    {sidesText && (
+                      <span className="kds-spec-pill spec-sides">
+                        <Utensils size={15} /> {sidesText}
+                      </span>
+                    )}
+                    {extraNotes && (
+                      <span className="kds-spec-pill spec-extra">
+                        + {extraNotes}
+                      </span>
+                    )}
                     
                     {item.addedExtras && item.addedExtras.map((ext, i) => (
-                      <span key={i} className="kds-addon-text add-text">
-                        ➕ {ext.name}
+                      <span key={i} className="kds-spec-pill spec-added">
+                        <PlusCircle size={15} /> {ext.name}
                       </span>
                     ))}
                   </div>
@@ -283,7 +421,7 @@ const parseItemName = (fullName) => {
 
                 {item.comment && (
                   <div className="kds-comment-container">
-                    <span className="kds-comment-icon">⚠️</span>
+                    <AlertTriangle size={20} className="kds-comment-icon" />
                     <div className="kds-comment-text">OJO: {item.comment.toUpperCase()}</div>
                   </div>
                 )}
