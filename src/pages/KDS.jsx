@@ -5,7 +5,7 @@ import { collection, query, where, onSnapshot, doc, updateDoc, orderBy } from 'f
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { logAuditAction } from '../utils/auditLogger';
-import { ChefHat, CheckCircle, Clock, Utensils, ShoppingBag, Flame, PlusCircle, AlertTriangle } from 'lucide-react';
+import { ChefHat, CheckCircle, Clock, Utensils, ShoppingBag, Flame, PlusCircle, AlertTriangle, Bell, Truck } from 'lucide-react';
 import './KDS.css';
 
 export default function KDS() {
@@ -18,9 +18,33 @@ export default function KDS() {
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const formatTime12h = (timeStr) => {
+    if (!timeStr) return '';
+    const [hStr, mStr] = timeStr.split(':');
+    const h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    if (isNaN(h) || isNaN(m)) return timeStr;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${ampm}`;
+  };
+
+  const formattedClockTime = currentTime.toLocaleTimeString('es-HN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  });
+
+  const formattedClockDate = currentTime.toLocaleDateString('es-HN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  });
 
   useEffect(() => {
     // Escuchar órdenes en tiempo real que no estén completadas ni canceladas
@@ -368,11 +392,21 @@ export default function KDS() {
           <h3 title={order.clientName}>{order.clientName}</h3>
           <div className={`kds-time-bar ${getUrgencyClass(order.createdAt, isFuture)}`}>
             <Clock size={16} />
-            <span>{isFuture ? order.scheduledTime : getElapsedTime(order.createdAt)}</span>
+            <span>{isFuture ? formatTime12h(order.scheduledTime) : getElapsedTime(order.createdAt)}</span>
           </div>
         </div>
         <div className="kds-card-badges">
           {getOrderBadge(order.orderType)}
+          {order.deliveryTime && (
+            <span className="kds-delivery-pill">
+              <Truck size={14} /> Entrega: {formatTime12h(order.deliveryTime)}
+            </span>
+          )}
+          {order.scheduledTime && (
+            <span className="kds-reminder-pill">
+              <Bell size={13} /> Cocina: {formatTime12h(order.scheduledTime)}
+            </span>
+          )}
         </div>
       </div>
 
@@ -461,7 +495,16 @@ export default function KDS() {
     <div className="kds-container">
       <div className="kds-header">
         <h1><ChefHat size={32} /> Kitchen Display System (KDS)</h1>
-        <p>Órdenes urgentes: {activeOrders.length}</p>
+        <div className="kds-header-right">
+          <p>Órdenes urgentes: {activeOrders.length}</p>
+          <div className="kds-live-clock" aria-label="Reloj actual">
+            <Clock size={22} className="kds-live-clock-icon" />
+            <div className="kds-live-clock-text">
+              <span className="kds-live-clock-time">{formattedClockTime}</span>
+              <span className="kds-live-clock-date">{formattedClockDate}</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <motion.div layout className="kds-grid">

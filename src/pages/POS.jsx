@@ -858,7 +858,8 @@ export default function POS() {
           items: cart,
           total,
           foodTotal: total,
-          scheduledTime: scheduledTime || null
+          scheduledTime: scheduledTime || null,
+          deliveryTime: deliveryTime || null
         };
         
         if (orderSnap.exists()) {
