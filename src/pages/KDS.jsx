@@ -223,6 +223,14 @@ export default function KDS() {
     // Limpiar guiones sueltos al final o entre partes
     baseName = baseName.replace(/\s*-\s*$/, '').replace(/\s{2,}/g, ' ').trim();
 
+    const parseSidesArray = (rawSides) => {
+      if (!rawSides) return [];
+      return rawSides
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+    };
+
     const lowerBase = baseName.toLowerCase();
     const lowerVar = (variation || '').toLowerCase();
 
@@ -238,14 +246,14 @@ export default function KDS() {
       return {
         displayTitle,
         saucesText: sauces ? `en ${sauces.includes(',') ? 'Salsas' : 'Salsa'} ${joinSpanishList(sauces)}` : null,
-        sidesText: sides ? `con ${joinSpanishList(sides)}` : null,
+        sidesList: parseSidesArray(sides),
         variationBadge: null,
         extraNotes,
         categoryTag: 'ALITAS'
       };
     }
 
-    // CASO B: PLATO DEL DÍA / ALMUERZO -> "Plato Completo de Carne Asada" + acompañantes grandes (sin tortillas)
+    // CASO B: PLATO DEL DÍA / ALMUERZO -> "Plato Completo de Carne Asada" + lista vertical de acompañantes (sin tortillas)
     if (lowerBase.includes('plato del día') || lowerBase.includes('plato del dia')) {
       const carne = baseName.replace(/plato del d[ií]a\s*-?\s*/i, '').trim();
       let sizeText = 'Plato del Día';
@@ -256,7 +264,7 @@ export default function KDS() {
       return {
         displayTitle,
         saucesText: sauces ? `en Salsa ${joinSpanishList(sauces)}` : null,
-        sidesText: sides ? `con ${joinSpanishList(sides)}` : null,
+        sidesList: parseSidesArray(sides),
         variationBadge: null,
         extraNotes,
         categoryTag: 'ALMUERZO'
@@ -300,7 +308,7 @@ export default function KDS() {
       return {
         displayTitle,
         saucesText: sauces ? `en Salsa ${joinSpanishList(sauces)}` : null,
-        sidesText: detectedSides ? `con ${joinSpanishList(detectedSides)}` : null,
+        sidesList: parseSidesArray(detectedSides),
         variationBadge: null,
         extraNotes,
         categoryTag: 'POLLO'
@@ -311,7 +319,7 @@ export default function KDS() {
     return {
       displayTitle: baseName,
       saucesText: sauces ? `en Salsa ${joinSpanishList(sauces)}` : null,
-      sidesText: sides ? `con ${joinSpanishList(sides)}` : null,
+      sidesList: parseSidesArray(sides),
       variationBadge: variation,
       extraNotes,
       categoryTag: 'GENERAL'
@@ -371,7 +379,7 @@ export default function KDS() {
       <div className="kds-items">
         <ul>
           {order.items.map((item, idx) => {
-            const { displayTitle, saucesText, sidesText, variationBadge, extraNotes } = formatKitchenItem(item.name, item.qty);
+            const { displayTitle, saucesText, sidesList, variationBadge, extraNotes } = formatKitchenItem(item.name, item.qty);
             const isChecked = item.checked;
             
             return (
@@ -393,17 +401,22 @@ export default function KDS() {
                   </div>
                 </div>
                 
-                {(saucesText || sidesText || extraNotes || (item.addedExtras && item.addedExtras.length > 0)) && (
+                {(saucesText || sidesList.length > 0 || extraNotes || (item.addedExtras && item.addedExtras.length > 0)) && (
                   <div className="kds-addons">
                     {saucesText && (
                       <span className="kds-spec-pill spec-sauce">
                         <Flame size={16} /> {saucesText}
                       </span>
                     )}
-                    {sidesText && (
-                      <span className="kds-spec-pill spec-sides">
-                        <Utensils size={15} /> {sidesText}
-                      </span>
+                    {sidesList.length > 0 && (
+                      <div className="kds-sides-box">
+                        {sidesList.map((side, sIdx) => (
+                          <div key={sIdx} className="kds-side-line">
+                            <span className="kds-side-dash">-</span>
+                            <span>{side}</span>
+                          </div>
+                        ))}
+                      </div>
                     )}
                     {extraNotes && (
                       <span className="kds-spec-pill spec-extra">
