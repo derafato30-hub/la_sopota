@@ -396,3 +396,637 @@
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   POS TRELLO-STYLE KANBAN — SAMSUNG ONE UI + GLASSMORPHISM
+   ========================================================================== */
+
+.pos-board-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background:
+    radial-gradient(circle at 12% 16%, rgba(249, 115, 22, 0.11), transparent 40%),
+    radial-gradient(circle at 86% 20%, rgba(59, 130, 246, 0.12), transparent 44%),
+    radial-gradient(circle at 50% 88%, rgba(16, 185, 129, 0.06), transparent 50%),
+    var(--bg-color);
+  overflow: hidden;
+}
+
+.kanban-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.9rem 1.35rem;
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.kanban-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.kanban-header-left h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+
+.kanban-hint-pill {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+}
+
+.pos-new-order-btn {
+  padding: 0.75rem 1.5rem;
+  font-size: 1.05rem;
+  font-weight: 800;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #ffffff;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  box-shadow: 0 6px 20px rgba(34, 197, 94, 0.28);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pos-new-order-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(34, 197, 94, 0.38);
+}
+
+.pos-new-order-btn:active {
+  transform: scale(0.97);
+}
+
+/* BOARD & COLUMNS */
+.kanban-board {
+  display: flex;
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.5rem;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  align-items: stretch;
+  scroll-behavior: smooth;
+}
+
+.kanban-col {
+  min-width: 310px;
+  max-width: 350px;
+  flex: 1 0 310px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  padding: 0.9rem;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1.5px solid rgba(255, 255, 255, 0.09);
+  max-height: 100%;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kanban-col.is-drag-over {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3);
+}
+
+.kanban-col-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.35rem 0.4rem 0.7rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.kanban-col-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.kanban-col-header.header-kitchen { border-bottom-color: #f97316; }
+.kanban-col-header.header-ready { border-bottom-color: #f59e0b; }
+.kanban-col-header.header-unpaid { border-bottom-color: #fb7185; }
+.kanban-col-header.header-finished { border-bottom-color: #22c55e; }
+
+.kanban-col-count {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 0.85rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kanban-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+  flex: 1;
+}
+
+.kanban-empty-msg {
+  color: #64748b;
+  text-align: center;
+  font-size: 0.88rem;
+  padding: 1.5rem 0.5rem;
+  margin: 0;
+}
+
+/* ==========================================================================
+   TRELLO-STYLE FOCUS BLOCK CARD (GLASSMORPHISM)
+   ========================================================================== */
+.pos-trello-card {
+  border-radius: 18px;
+  padding: 0.85rem 0.95rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+  user-select: none;
+}
+
+.pos-trello-card:hover {
+  transform: translateY(-2px);
+}
+
+.pos-trello-card.is-dragging {
+  opacity: 0.5;
+  transform: scale(0.97);
+}
+
+/* Tonalidad Anaranjada -> COMER AQUÍ */
+.pos-trello-card.tone-local {
+  background: linear-gradient(145deg, rgba(249, 115, 22, 0.22) 0%, rgba(154, 52, 18, 0.12) 55%, rgba(15, 23, 42, 0.76) 100%);
+  border: 1.5px solid rgba(251, 146, 60, 0.42);
+  border-left: 5px solid #f97316;
+  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Tonalidad Azul -> LLEVAR / ENVÍO */
+.pos-trello-card.tone-llevar {
+  background: linear-gradient(145deg, rgba(59, 130, 246, 0.24) 0%, rgba(29, 78, 216, 0.12) 55%, rgba(15, 23, 42, 0.78) 100%);
+  border: 1.5px solid rgba(96, 165, 250, 0.42);
+  border-left: 5px solid #3b82f6;
+  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Tonalidad Verde -> FINALIZADOS */
+.pos-trello-card.tone-finalizado {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.16) 0%, rgba(15, 23, 42, 0.72) 100%);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-left: 5px solid #22c55e;
+}
+
+.pos-trello-card.is-expanded {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 0 1.5px rgba(255, 255, 255, 0.28);
+}
+
+/* CARD HEADER */
+.pos-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.pos-card-client-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.pos-card-client {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-card-client.is-done {
+  text-decoration: line-through;
+  color: #cbd5e1;
+}
+
+.pos-card-mini-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.pos-mini-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.pos-mini-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.pos-mini-icon-btn.is-bell {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.pos-type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.pos-type-pill.pill-local {
+  background: rgba(249, 115, 22, 0.28);
+  color: #ffedd5;
+  border: 1px solid rgba(251, 146, 60, 0.65);
+}
+
+.pos-type-pill.pill-llevar,
+.pos-type-pill.pill-envio {
+  background: rgba(59, 130, 246, 0.28);
+  color: #dbeafe;
+  border: 1px solid rgba(96, 165, 250, 0.65);
+}
+
+/* META & ALERTS */
+.pos-card-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pos-card-total {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.pos-card-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.pos-pay-pill {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+}
+
+.pos-pay-pill.pay-pending {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.pos-pay-pill.pay-paid {
+  background: rgba(34, 197, 94, 0.2);
+  color: #bbf7d0;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+
+.pos-card-alerts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pos-drink-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: rgba(6, 182, 212, 0.24);
+  color: #a5f3fc;
+  border: 1px solid rgba(34, 211, 238, 0.65);
+}
+
+.pos-time-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.pos-time-pill.pill-delivery {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  border: 1px solid rgba(52, 211, 153, 0.5);
+}
+
+.pos-time-pill.pill-kitchen {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.pos-time-pill.pill-driver {
+  background: rgba(139, 92, 246, 0.22);
+  color: #ddd6fe;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+}
+
+.pos-card-expand-hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #94a3b8;
+  padding-top: 0.2rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+/* EXPANDED TRELLO BODY */
+.pos-card-expanded-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.55rem;
+  margin-top: 0.2rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.pos-summary-box {
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 0.65rem 0.75rem;
+}
+
+.pos-summary-title {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  margin-bottom: 0.45rem;
+}
+
+.pos-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pos-summary-item {
+  padding: 0.45rem 0.55rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pos-summary-item.is-drink {
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+}
+
+.pos-summary-item-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.pos-summary-qty {
+  font-weight: 900;
+  color: #fb923c;
+  flex-shrink: 0;
+}
+
+.pos-summary-name {
+  font-weight: 700;
+  color: #f8fafc;
+  flex: 1;
+  line-height: 1.25;
+}
+
+.pos-summary-price {
+  font-weight: 700;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+.pos-summary-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  padding-left: 1.4rem;
+}
+
+.pos-summary-extra {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.14);
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+}
+
+.pos-summary-extra.is-drink-extra {
+  background: rgba(6, 182, 212, 0.25);
+  color: #a5f3fc;
+  border: 1px solid rgba(34, 211, 238, 0.5);
+}
+
+.pos-summary-comment {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+  padding: 0.28rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.pos-summary-invoice {
+  margin-top: 0.45rem;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  text-align: right;
+}
+
+/* ACTION BUTTONS INSIDE EXPANDED CARD (ONE UI TOUCH TARGETS) */
+.pos-card-actions-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pos-secondary-actions-row {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.pos-secondary-actions-row .pos-action-btn {
+  flex: 1;
+  min-height: 40px;
+  font-size: 0.82rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.pos-action-btn {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.12s ease, opacity 0.15s ease, filter 0.15s ease;
+}
+
+.pos-action-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.pos-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pos-action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pos-action-btn.btn-kitchen,
+.pos-action-btn.btn-ready,
+.pos-action-btn.btn-deliver {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.3), rgba(22, 163, 74, 0.4));
+  color: #dcfce7;
+  border-color: rgba(74, 222, 128, 0.6);
+}
+
+.pos-action-btn.btn-pay {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.38), rgba(234, 88, 12, 0.48));
+  color: #ffedd5;
+  border-color: rgba(251, 146, 60, 0.75);
+}
+
+.pos-action-btn.btn-dispatch {
+  background: rgba(59, 130, 246, 0.28);
+  color: #dbeafe;
+  border-color: rgba(96, 165, 250, 0.65);
+}
+
+.pos-action-btn.btn-print {
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.pos-action-btn.btn-reopen-kitchen {
+  background: rgba(168, 85, 247, 0.24);
+  color: #f3e8ff;
+  border-color: rgba(192, 132, 252, 0.6);
+}
+
+.pos-action-btn.btn-edit {
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.pos-action-btn.btn-edit-pay {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.pos-action-btn.btn-cancel {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.spin {
+  animation: pos-spin 0.9s linear infinite;
+}
+
+@keyframes pos-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1024px) {
+  .pos-board-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .kanban-board {
+    overflow: visible;
+  }
+}
+

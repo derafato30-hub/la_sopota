@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import SuperAdminAuthModal from '../components/SuperAdminAuthModal';
 import { collection, getDocs, onSnapshot, query, orderBy, limit, addDoc, doc, getDoc, setDoc, serverTimestamp, updateDoc, runTransaction } from "firebase/firestore";
@@ -6,7 +7,11 @@ import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { logAuditAction } from '../utils/auditLogger';
 import { printInvoice } from '../utils/printService';
-import { ShoppingCart, Send, UserPlus, FileEdit, Search, Edit, Save, Bell } from 'lucide-react';
+import {
+  ShoppingCart, Send, UserPlus, FileEdit, Search, Edit, Save, Bell,
+  ChevronDown, ChevronUp, RotateCcw, Printer, CreditCard, CheckCircle2,
+  Truck, Utensils, ShoppingBag, Trash2, Loader2, Clock, AlertTriangle, PlusCircle
+} from 'lucide-react';
 import './POS.css';
 
 export default function POS() {
@@ -21,6 +26,11 @@ export default function POS() {
   // UI State
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
   const [activeOrders, setActiveOrders] = useState([]);
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [draggedOrder, setDraggedOrder] = useState(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
+  const actionLocksRef = useRef(new Set());
+  const [busyActions, setBusyActions] = useState({});
   
   // Estado para las pestañas móviles del POS
   const [mobileTab, setMobileTab] = useState('menu'); // 'menu' | 'ticket'
@@ -138,21 +148,116 @@ export default function POS() {
 
   const loadOrders = async () => { /* Now using onSnapshot realtime */ };
 
-  const updateOrderStatus = async (orderId, field, value) => {
+  const runLockedAction = async (lockKey, asyncFn) => {
+    if (actionLocksRef.current.has(lockKey)) return;
+    actionLocksRef.current.add(lockKey);
+    setBusyActions(prev => ({ ...prev, [lockKey]: true }));
     try {
-      await updateDoc(doc(db, 'orders', orderId), { [field]: value });
-      loadOrders();
-    } catch(e) { console.error(e); }
+      await asyncFn();
+    } finally {
+      actionLocksRef.current.delete(lockKey);
+      setBusyActions(prev => {
+        const next = { ...prev };
+        delete next[lockKey];
+        return next;
+      });
+    }
+  };
+
+  const isDrinkItem = (item) => {
+    const text = `${item?.category || ''} ${item?.type || ''} ${item?.name || ''}`.toLowerCase();
+    return /(fresco|bebida|jugo|refresco|soda|coca|pepsi|agua|horchata|jamaica|tamarindo|limonada|naranjada|té |te |cafe|café|licuado|malteada|cerveza|piña|maracuy|mel[oó]n|sand[ií]a|ponche)/i.test(text);
+  };
+
+  const getOrderDrinks = (order) => {
+    const drinks = [];
+    (order?.items || []).forEach(it => {
+      if (isDrinkItem(it)) {
+        drinks.push(`${it.qty || 1}x ${it.name}`);
+      }
+      (it.addedExtras || []).forEach(ext => {
+        if (isDrinkItem(ext)) {
+          drinks.push(`${it.qty || 1}x ${ext.name}`);
+        }
+      });
+    });
+    return drinks;
+  };
+
+  const formatTime12h = (timeStr) => {
+    if (!timeStr) return '';
+    const [hStr, mStr] = timeStr.split(':');
+    const h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    if (isNaN(h) || isNaN(m)) return timeStr;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${ampm}`;
+  };
+
+  const updateOrderStatus = async (orderId, field, value, extraFields = {}) => {
+    await runLockedAction(`status-${orderId}`, async () => {
+      try {
+        await updateDoc(doc(db, 'orders', orderId), { [field]: value, ...extraFields });
+        loadOrders();
+      } catch (e) {
+        console.error(e);
+        toast.error('Error al actualizar el estado de la orden.');
+      }
+    });
+  };
+
+  const handleReopenInKitchen = async (order) => {
+    await runLockedAction(`reopen-${order.id}`, async () => {
+      try {
+        await updateDoc(doc(db, 'orders', order.id), {
+          estadoCocina: 'PENDIENTE',
+          estadoEntrega: 'EN_LOCAL',
+          pingTimestamp: serverTimestamp()
+        });
+        await logAuditAction('REABRIR_COCINA', 'POS', `Orden de ${order.clientName} reenviada a cocina`, currentUser);
+        toast.success(`🔄 Orden de ${order.clientName} enviada nuevamente a Cocina`);
+      } catch (e) {
+        console.error(e);
+        toast.error('Error al reenviar la orden a cocina.');
+      }
+    });
+  };
+
+  const handleDropOnColumn = async (targetColumn) => {
+    const order = draggedOrder;
+    setDraggedOrder(null);
+    setDragOverCol(null);
+    if (!order) return;
+
+    if (targetColumn === 'BORRADOR' && order.estadoCocina !== 'BORRADOR') {
+      await updateOrderStatus(order.id, 'estadoCocina', 'BORRADOR');
+      toast.info(`Orden de ${order.clientName} movida a Borradores`);
+    } else if (targetColumn === 'PENDIENTE' && order.estadoCocina !== 'PENDIENTE') {
+      await handleReopenInKitchen(order);
+    } else if (targetColumn === 'LISTO' && (order.estadoCocina !== 'LISTO' || order.estadoEntrega !== 'EN_LOCAL')) {
+      await updateOrderStatus(order.id, 'estadoCocina', 'LISTO', { estadoEntrega: 'EN_LOCAL' });
+      toast.success(`Orden de ${order.clientName} marcada como Lista`);
+    } else if (targetColumn === 'ENTREGADO' && order.estadoEntrega !== 'ENTREGADO') {
+      if (order.estadoCocina !== 'LISTO') {
+        await updateOrderStatus(order.id, 'estadoCocina', 'LISTO');
+      }
+      handleMarkDelivered(order);
+    }
   };
 
   const handlePingOrder = async (orderId) => {
-    try {
-      await updateDoc(doc(db, 'orders', orderId), { pingTimestamp: serverTimestamp() });
-      toast.success("Notificación enviada a cocina.");
-    } catch(e) {
-      console.error(e);
-      toast.error("Error al enviar notificación.");
-    }
+    await runLockedAction(`ping-${orderId}`, async () => {
+      try {
+        await updateDoc(doc(db, 'orders', orderId), { pingTimestamp: serverTimestamp() });
+        toast.success("Notificación enviada a cocina.");
+        // Pequeño enfriamiento para evitar spam accidental de timbre
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      } catch (e) {
+        console.error(e);
+        toast.error("Error al enviar notificación.");
+      }
+    });
   };
 
   const openClientInfoModal = async (clienteId) => {
@@ -202,6 +307,8 @@ export default function POS() {
     setCart(order.items);
     setOrderType(order.orderType);
     setDeliveryFee(order.deliveryFee || 0);
+    setScheduledTime(order.scheduledTime || '');
+    setDeliveryTime(order.deliveryTime || '');
     const cust = customers.find(c => c.id === order.clienteId);
     setSelectedCustomer(cust || { id: order.clienteId, name: order.clientName });
     setEditingOrderId(order.id);
@@ -210,7 +317,8 @@ export default function POS() {
 
   const handleCancelOrder = async (order) => {
     if (!window.confirm(`¿Estás seguro de que deseas cancelar la orden de ${order.clientName}? Esta acción no se puede deshacer y no se sumará a tus ventas.`)) return;
-    
+
+    await runLockedAction(`cancel-${order.id}`, async () => {
     try {
       // 1. Update Order
       await updateDoc(doc(db, 'orders', order.id), {
@@ -292,11 +400,13 @@ export default function POS() {
       console.error(e);
       toast.error("Hubo un error al cancelar la orden.");
     }
+    });
   };
 
   const handleConfirmPayment = async (overrideSplitPayments = null) => {
     if (!paymentModalOrder) return;
-    if (isProcessingPayment) return;
+    if (isProcessingPayment || actionLocksRef.current.has('payment-confirm')) return;
+    actionLocksRef.current.add('payment-confirm');
     setIsProcessingPayment(true);
     
     const hasDelivery = paymentModalOrder.orderType === 'ENVIO_COBRADO';
@@ -513,7 +623,10 @@ export default function POS() {
           createdAt: { toDate: () => new Date() }
         });
       }
-    } catch(e) { console.error(e); toast.error('Error procesando cobro: ' + (e.message || e)); } finally { setIsProcessingPayment(false); }
+    } catch(e) { console.error(e); toast.error('Error procesando cobro: ' + (e.message || e)); } finally {
+      actionLocksRef.current.delete('payment-confirm');
+      setIsProcessingPayment(false);
+    }
   };
 
   const fetchData = async () => {
@@ -828,25 +941,28 @@ export default function POS() {
 
   const handleReprintInvoice = async (order) => {
     if (!order.invoiceId) return toast.error("Esta orden no tiene una factura asociada.");
-    try {
-      const invDoc = await getDoc(doc(db, 'invoices', order.invoiceId));
-      if (invDoc.exists()) {
-        const invData = invDoc.data();
-        printInvoice({
-          ...invData,
-          orderType: order.orderType,
-          deliveryFee: order.deliveryFee
-        });
-      } else {
-        toast.error("No se encontró el registro de la factura.");
-      }
-    } catch(e) { console.error(e); }
+    await runLockedAction(`print-${order.id}`, async () => {
+      try {
+        const invDoc = await getDoc(doc(db, 'invoices', order.invoiceId));
+        if (invDoc.exists()) {
+          const invData = invDoc.data();
+          printInvoice({
+            ...invData,
+            orderType: order.orderType,
+            deliveryFee: order.deliveryFee
+          });
+        } else {
+          toast.error("No se encontró el registro de la factura.");
+        }
+      } catch(e) { console.error(e); }
+    });
   };
 
   const handleSendToKitchen = async (asDraft = false) => {
     if(cart.length === 0) return toast.error("El carrito está vacío");
     if(!selectedCustomer) return toast.error("Debes seleccionar o crear un cliente para la orden.");
 
+    await runLockedAction('submit-order', async () => {
     try {
       if (editingOrderId) {
         const orderRef = doc(db, 'orders', editingOrderId);
@@ -864,6 +980,11 @@ export default function POS() {
         
         if (orderSnap.exists()) {
            const oldData = orderSnap.data();
+           if (!asDraft && (oldData.estadoCocina !== 'PENDIENTE' || oldData.estadoEntrega !== 'EN_LOCAL')) {
+               updatePayload.estadoCocina = 'PENDIENTE';
+               updatePayload.estadoEntrega = 'EN_LOCAL';
+               updatePayload.pingTimestamp = serverTimestamp();
+           }
            if (oldData.estadoPago === 'PAGADO' || oldData.estadoPago === 'CREDITO' || oldData.estadoPago === 'CONSUMO_PROPIO') {
                const oldPayments = oldData.pagosMultiples || [];
                const totalPaid = oldPayments.reduce((acc, p) => acc + p.amount, 0);
@@ -877,7 +998,7 @@ export default function POS() {
         }
         await updateDoc(orderRef, updatePayload);
         await logAuditAction('ACTUALIZAR_ORDEN', 'POS', `Orden actualizada para ${selectedCustomer.name}`, currentUser);
-        toast.success(asDraft ? "¡Borrador guardado!" : "¡Orden actualizada!");
+        toast.success(asDraft ? "¡Borrador guardado!" : "¡Orden actualizada y enviada a cocina!");
       } else {
         const order = {
           clienteId: selectedCustomer.id,
@@ -915,239 +1036,462 @@ export default function POS() {
       loadOrders();
     } catch (error) {
       console.error("Error enviando orden:", error);
+      toast.error("Error al procesar la orden.");
     }
+    });
   };
 
+  const openPaymentForOrder = (o, correction = false) => {
+    setIsPaymentCorrection(correction);
+    setPaymentMethod('EFECTIVO');
+    setAmountReceived('');
+    setSplitPayments(o.pagosMultiples || o.splitPayments || []);
+    setCurrentPaymentAmount('');
+    setModalDeliveryFee(o.deliveryFee || 0);
+    setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true);
+    setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false);
+    setPaymentModalOrder(o);
+  };
+
+  const renderOrderCard = (o, colType) => {
+    const isExpanded = expandedOrderId === o.id;
+    const isLocal = o.orderType === 'LOCAL';
+    const isEnvio = (o.orderType || '').includes('ENVIO');
+    const isFinalizado = colType === 'FINALIZADO';
+    const drinks = getOrderDrinks(o);
+    const totalUnits = (o.items || []).reduce((acc, it) => acc + (it.qty || 1), 0);
+
+    const statusBusy = !!busyActions[`status-${o.id}`];
+    const reopenBusy = !!busyActions[`reopen-${o.id}`];
+    const pingBusy = !!busyActions[`ping-${o.id}`];
+    const cancelBusy = !!busyActions[`cancel-${o.id}`];
+    const printBusy = !!busyActions[`print-${o.id}`];
+    const anyCardBusy = statusBusy || reopenBusy || cancelBusy;
+
+    const cardToneClass = isFinalizado
+      ? 'tone-finalizado'
+      : isLocal
+      ? 'tone-local'
+      : 'tone-llevar';
+
+    return (
+      <motion.div
+        key={o.id}
+        layout
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: isFinalizado ? 0.85 : 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={{ duration: 0.2 }}
+        draggable={!anyCardBusy}
+        onDragStart={() => setDraggedOrder(o)}
+        onDragEnd={() => {
+          setDraggedOrder(null);
+          setDragOverCol(null);
+        }}
+        onClick={() => setExpandedOrderId(prev => (prev === o.id ? null : o.id))}
+        className={`pos-trello-card ${cardToneClass} ${isExpanded ? 'is-expanded' : ''} ${draggedOrder?.id === o.id ? 'is-dragging' : ''}`}
+      >
+        {/* VIEWING AREA: CABECERA COMPACTA SIEMPRE VISIBLE */}
+        <div className="pos-card-top">
+          <div className="pos-card-client-wrap">
+            <strong className={`pos-card-client ${isFinalizado ? 'is-done' : ''}`}>
+              {o.clientName}
+            </strong>
+            <div className="pos-card-mini-tools" onClick={e => e.stopPropagation()}>
+              {o.clienteId && (
+                <button
+                  type="button"
+                  className="pos-mini-icon-btn"
+                  title="Información del Cliente"
+                  onClick={() => openClientInfoModal(o.clienteId)}
+                >
+                  <UserPlus size={14} />
+                </button>
+              )}
+              {!isFinalizado && (
+                <button
+                  type="button"
+                  className="pos-mini-icon-btn is-bell"
+                  title="Timbrar / Recordar a Cocina"
+                  disabled={pingBusy}
+                  onClick={() => handlePingOrder(o.id)}
+                >
+                  {pingBusy ? <Loader2 size={14} className="spin" /> : <Bell size={14} />}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="pos-card-type-col">
+            <span className={`pos-type-pill ${isLocal ? 'pill-local' : isEnvio ? 'pill-envio' : 'pill-llevar'}`}>
+              {isLocal ? <Utensils size={12} /> : isEnvio ? <Truck size={12} /> : <ShoppingBag size={12} />}
+              {isLocal ? 'COMER AQUÍ' : isEnvio ? 'ENVÍO' : 'LLEVAR'}
+            </span>
+          </div>
+        </div>
+
+        {/* METADATOS COMPACTOS: TOTAL, ITEMS, PAGO, HORARIOS Y ALERTA DE FRESCO */}
+        <div className="pos-card-meta-row">
+          <span className="pos-card-total">L. {(o.total || 0).toFixed(2)}</span>
+          <span className="pos-card-count">{totalUnits} {totalUnits === 1 ? 'ítem' : 'ítems'}</span>
+          <span className={`pos-pay-pill ${o.estadoPago === 'PENDIENTE' ? 'pay-pending' : 'pay-paid'}`}>
+            {o.estadoPago === 'PENDIENTE' ? '⏳ Por cobrar' : `✅ ${o.estadoPago}`}
+          </span>
+        </div>
+
+        {(o.deliveryTime || o.scheduledTime || o.driverName || drinks.length > 0) && (
+          <div className="pos-card-alerts-row">
+            {drinks.length > 0 && (
+              <span className="pos-drink-alert-pill" title={drinks.join(', ')}>
+                🥤 {drinks.length === 1 ? drinks[0] : `${drinks.length} Frescos/Bebidas`}
+              </span>
+            )}
+            {o.deliveryTime && (
+              <span className="pos-time-pill pill-delivery">
+                <Clock size={12} /> Entrega: {formatTime12h(o.deliveryTime)}
+              </span>
+            )}
+            {o.scheduledTime && (
+              <span className="pos-time-pill pill-kitchen">
+                <Bell size={12} /> Cocina: {formatTime12h(o.scheduledTime)}
+              </span>
+            )}
+            {o.driverName && (
+              <span className="pos-time-pill pill-driver">
+                🛵 {o.driverName}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="pos-card-expand-hint">
+          <span>{isExpanded ? 'Ocultar detalle y acciones' : 'Toca para ver pedido y acciones'}</span>
+          {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </div>
+
+        {/* CONTENIDO DESPLEGABLE ESTILO TRELLO: RESUMEN COMPLETO + BOTONES */}
+        <AnimatePresence initial={false}>
+          {isExpanded && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              style={{ overflow: 'hidden' }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="pos-card-expanded-body">
+                {/* RESUMEN DE PRODUCTOS */}
+                <div className="pos-summary-box">
+                  <div className="pos-summary-title">Resumen del Pedido</div>
+                  <ul className="pos-summary-list">
+                    {(o.items || []).map((item, idx) => {
+                      const drink = isDrinkItem(item);
+                      return (
+                        <li key={idx} className={`pos-summary-item ${drink ? 'is-drink' : ''}`}>
+                          <div className="pos-summary-item-top">
+                            <span className="pos-summary-qty">{item.qty}x</span>
+                            <span className="pos-summary-name">
+                              {drink ? '🥤 ' : ''}{item.name}
+                            </span>
+                            <span className="pos-summary-price">
+                              L. {((item.qty || 1) * (item.price || 0)).toFixed(2)}
+                            </span>
+                          </div>
+                          {item.addedExtras && item.addedExtras.length > 0 && (
+                            <div className="pos-summary-sub">
+                              {item.addedExtras.map((ext, ei) => (
+                                <span key={ei} className={`pos-summary-extra ${isDrinkItem(ext) ? 'is-drink-extra' : ''}`}>
+                                  {isDrinkItem(ext) ? '🥤 ' : '+ '}{ext.name}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {(item.comment || item.notes) && (
+                            <div className="pos-summary-comment">
+                              <AlertTriangle size={13} /> {item.comment || item.notes}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {o.invoiceId && (
+                    <div className="pos-summary-invoice">Factura: {o.invoiceId}</div>
+                  )}
+                </div>
+
+                {/* INTERACTION AREA: ACCIONES DEL PEDIDO */}
+                <div className="pos-card-actions-grid">
+                  {colType === 'BORRADOR' && (
+                    <button
+                      type="button"
+                      className="pos-action-btn btn-kitchen"
+                      disabled={anyCardBusy}
+                      onClick={() => updateOrderStatus(o.id, 'estadoCocina', 'PENDIENTE')}
+                    >
+                      {statusBusy ? <Loader2 size={16} className="spin" /> : <Send size={16} />}
+                      <span>{statusBusy ? 'Enviando...' : 'Mandar a Cocina'}</span>
+                    </button>
+                  )}
+
+                  {colType === 'COCINA' && (
+                    <button
+                      type="button"
+                      className="pos-action-btn btn-ready"
+                      disabled={anyCardBusy}
+                      onClick={() => updateOrderStatus(o.id, 'estadoCocina', 'LISTO')}
+                    >
+                      {statusBusy ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
+                      <span>{statusBusy ? 'Actualizando...' : 'Marcar Listo'}</span>
+                    </button>
+                  )}
+
+                  {colType === 'LISTO' && (
+                    isEnvio ? (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-dispatch"
+                        disabled={anyCardBusy}
+                        onClick={() => {
+                          setDispatchOrder(o);
+                          setDriverName('');
+                          setDriverPhone('');
+                          setPayDriverFromRegister(true);
+                          setShowDispatchModal(true);
+                        }}
+                      >
+                        <Truck size={16} />
+                        <span>Enviar en Ruta</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-deliver"
+                        disabled={anyCardBusy}
+                        onClick={() => handleMarkDelivered(o)}
+                      >
+                        {statusBusy ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
+                        <span>{statusBusy ? 'Procesando...' : 'Entregar en Local'}</span>
+                      </button>
+                    )
+                  )}
+
+                  {/* BOTÓN COBRAR O IMPRIMIR */}
+                  {!isFinalizado && (
+                    o.estadoPago === 'PENDIENTE' ? (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-pay"
+                        disabled={anyCardBusy}
+                        onClick={() => openPaymentForOrder(o, false)}
+                      >
+                        <CreditCard size={16} />
+                        <span>{colType === 'PENDIENTE_PAGO' ? 'Cobrar Ahora' : 'Cobrar'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-print"
+                        disabled={printBusy}
+                        onClick={() => handleReprintInvoice(o)}
+                      >
+                        {printBusy ? <Loader2 size={16} className="spin" /> : <Printer size={16} />}
+                        <span>{printBusy ? 'Cargando...' : 'Imprimir Factura'}</span>
+                      </button>
+                    )
+                  )}
+
+                  {/* REENVIAR A COCINA (para agregar otra sopa o rehacer pedido ya listo/entregado) */}
+                  {(colType === 'LISTO' || colType === 'PENDIENTE_PAGO' || colType === 'FINALIZADO') && (
+                    <button
+                      type="button"
+                      className="pos-action-btn btn-reopen-kitchen"
+                      disabled={anyCardBusy}
+                      onClick={() => handleReopenInKitchen(o)}
+                      title="Regresar este mismo pedido a Cocina / KDS"
+                    >
+                      {reopenBusy ? <Loader2 size={16} className="spin" /> : <RotateCcw size={16} />}
+                      <span>{reopenBusy ? 'Enviando...' : 'Mandar otra vez a Cocina'}</span>
+                    </button>
+                  )}
+
+                  {/* ACCIONES SECUNDARIAS: EDITAR / EDITAR PAGO / CANCELAR */}
+                  <div className="pos-secondary-actions-row">
+                    {!isFinalizado ? (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-edit"
+                        disabled={anyCardBusy}
+                        onClick={() => handleEditOrder(o)}
+                      >
+                        <PlusCircle size={15} />
+                        <span>Editar / Agregar</span>
+                      </button>
+                    ) : hasPermission('SUPERUSUARIO') ? (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-edit"
+                        disabled={anyCardBusy}
+                        onClick={() => setSuperAuthAction({ type: 'EDIT_ORDER', order: o })}
+                      >
+                        <FileEdit size={15} />
+                        <span>Editar Orden</span>
+                      </button>
+                    ) : null}
+
+                    {hasPermission('SUPERUSUARIO') && o.estadoPago !== 'PENDIENTE' && (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-edit-pay"
+                        disabled={anyCardBusy}
+                        onClick={() =>
+                          isFinalizado
+                            ? setSuperAuthAction({ type: 'EDIT_PAYMENT', order: o })
+                            : openPaymentForOrder(o, true)
+                        }
+                      >
+                        <Edit size={15} />
+                        <span>Editar Pago</span>
+                      </button>
+                    )}
+
+                    {!isFinalizado && (
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-cancel"
+                        disabled={anyCardBusy}
+                        onClick={() => handleCancelOrder(o)}
+                      >
+                        {cancelBusy ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />}
+                        <span>{cancelBusy ? '...' : 'Cancelar'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    );
+  };
+
+  const draftOrders = activeOrders.filter(o => o.estadoCocina === 'BORRADOR');
+  const kitchenOrders = activeOrders.filter(o => o.estadoCocina === 'PENDIENTE');
+  const readyOrders = activeOrders.filter(o => o.estadoCocina === 'LISTO' && o.estadoEntrega === 'EN_LOCAL');
+  const unpaidDeliveredOrders = activeOrders.filter(o => o.estadoPago === 'PENDIENTE' && o.estadoEntrega === 'ENTREGADO');
+  const finishedOrders = activeOrders.filter(o => o.estadoEntrega === 'ENTREGADO' && (o.estadoPago === 'PAGADO' || o.estadoPago === 'CREDITO' || o.estadoPago === 'CONSUMO_PROPIO'));
+
   return (
-    <div style={{display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-color)'}}>
+    <div className="pos-board-shell">
       
       {/* KANBAN BOARD COMO VISTA PRINCIPAL */}
-      <div className="kanban-header" style={{display: 'flex', justifyContent: 'space-between', padding: '1rem', backgroundColor: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', alignItems: 'center'}}>
-        <h2 style={{margin: 0}}>📊 Tablero de Órdenes</h2>
-        <button className="btn-primary" style={{padding: '0.75rem 1.5rem', fontSize: '1.1rem', backgroundColor: '#4CAF50'}} onClick={() => setIsCreatingOrder(true)}>
+      <div className="kanban-header">
+        <div className="kanban-header-left">
+          <h2>📊 Tablero de Órdenes</h2>
+          <span className="kanban-hint-pill">Toca cualquier tarjeta para ver el pedido o arrástrala entre columnas</span>
+        </div>
+        <button className="btn-primary pos-new-order-btn" onClick={() => setIsCreatingOrder(true)}>
           + NUEVO PEDIDO
         </button>
       </div>
 
-      <div className="kanban-board" style={{display: 'flex', gap: '1rem', padding: '1rem', flex: 1, overflowX: 'auto', alignItems: 'flex-start'}}>
+      <div className="kanban-board">
         
         {/* COLUMNA 1: Borradores */}
-          {activeOrders.filter(o => o.estadoCocina === 'BORRADOR').length > 0 && (
-          <div className="kanban-col card" style={{minWidth: '320px', flex: 1, backgroundColor: 'rgba(255,255,255,0.02)'}}>
-          <h3 style={{borderBottom: '2px solid var(--text-secondary)', paddingBottom: '0.5rem', marginBottom: '1rem'}}>📝 Borradores</h3>
-          <div style={{display: 'flex', flexDirection: 'column', gap: '1rem'}}>
-            {activeOrders.filter(o => o.estadoCocina === 'BORRADOR').map(o => (
-              <div key={o.id} style={{backgroundColor: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid var(--text-secondary)'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: '0.25rem'}}>
-                    <strong style={{textDecoration: o.estadoEntrega === 'ENTREGADO' ? 'line-through' : 'none'}}>{o.clientName}</strong>
-                    {o.clienteId && (
-                       <button className="icon-btn" style={{padding: '2px', color: 'var(--text-secondary)'}} title="Información del Cliente" onClick={() => openClientInfoModal(o.clienteId)}>
-                         <UserPlus size={16} />
-                       </button>
-                    )}
-                    <button className="icon-btn" style={{padding: '2px', color: '#ff9800'}} title="Recordar a Cocina" onClick={() => handlePingOrder(o.id)}>
-                      <Bell size={16} />
-                    </button>
-                  </div>
-                  <div style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
-                    <span className="badge">{o.orderType}</span>
-                    {o.deliveryTime && <span className="badge" style={{backgroundColor: '#673AB7', fontSize: '0.7rem', marginTop: '4px'}}>🕒 Entrega: {o.deliveryTime}</span>}
-                    {o.scheduledTime && <span className="badge" style={{backgroundColor: '#FF5722', fontSize: '0.7rem', marginTop: '4px'}}>⏱ Cocina: {o.scheduledTime}</span>}
-                  </div>
-                </div>
-                <div style={{fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.5rem 0'}}>
-                  L. {o.total.toFixed(2)} - {o.items?.length || 0} items
-                </div>
-                <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem'}}>
-                  <button className="btn-secondary" onClick={() => setSummaryOrder(o)}>👁️ Ver Resumen de Pedido</button>
-                  <button className="btn-primary" onClick={() => updateOrderStatus(o.id, 'estadoCocina', 'PENDIENTE')}>Mandar a Cocina</button>
-                  <div style={{display: 'flex', gap: '0.5rem'}}>
-                    <button className="btn-secondary" style={{flex: 1, padding: '0.4rem'}} onClick={() => handleEditOrder(o)} title="Editar"><FileEdit size={16}/></button>
-                    <button className="btn-secondary del-btn" style={{flex: 1, padding: '0.4rem', border: '1px solid var(--secondary-color)', fontSize: '0.85rem'}} onClick={() => handleCancelOrder(o)}>🗑️ Cancelar</button>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {activeOrders.filter(o => o.estadoCocina === 'BORRADOR').length === 0 && <p style={{color: 'var(--text-secondary)', textAlign: 'center', fontSize: '0.9rem'}}>No hay borradores.</p>}
+        {draftOrders.length > 0 && (
+          <div
+            className={`kanban-col col-draft ${dragOverCol === 'BORRADOR' ? 'is-drag-over' : ''}`}
+            onDragOver={e => { e.preventDefault(); setDragOverCol('BORRADOR'); }}
+            onDragLeave={() => setDragOverCol(null)}
+            onDrop={e => { e.preventDefault(); handleDropOnColumn('BORRADOR'); }}
+          >
+            <div className="kanban-col-header header-draft">
+              <h3>📝 Borradores</h3>
+              <span className="kanban-col-count">{draftOrders.length}</span>
+            </div>
+            <div className="kanban-col-list">
+              <AnimatePresence>
+                {draftOrders.map(o => renderOrderCard(o, 'BORRADOR'))}
+              </AnimatePresence>
             </div>
           </div>
-          )}
+        )}
 
         {/* COLUMNA 2: En Cocina */}
-        <div className="kanban-col card" style={{minWidth: '320px', flex: 1, backgroundColor: 'rgba(255,255,255,0.02)'}}>
-          <h3 style={{borderBottom: '2px solid var(--primary-color)', paddingBottom: '0.5rem', marginBottom: '1rem'}}>🔥 En Cocina</h3>
-          <div style={{display: 'flex', flexDirection: 'column', gap: '1rem'}}>
-            {activeOrders.filter(o => o.estadoCocina === 'PENDIENTE').map(o => (
-              <div key={o.id} style={{backgroundColor: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid var(--primary-color)'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: '0.25rem'}}>
-                    <strong style={{textDecoration: o.estadoEntrega === 'ENTREGADO' ? 'line-through' : 'none'}}>{o.clientName}</strong>
-                    {o.clienteId && (
-                       <button className="icon-btn" style={{padding: '2px', color: 'var(--text-secondary)'}} title="Información del Cliente" onClick={() => openClientInfoModal(o.clienteId)}>
-                         <UserPlus size={16} />
-                       </button>
-                    )}
-                    <button className="icon-btn" style={{padding: '2px', color: '#ff9800'}} title="Recordar a Cocina" onClick={() => handlePingOrder(o.id)}>
-                      <Bell size={16} />
-                    </button>
-                  </div>
-                  <div style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
-                    <span className="badge">{o.orderType}</span>
-                    {o.deliveryTime && <span className="badge" style={{backgroundColor: '#673AB7', fontSize: '0.7rem', marginTop: '4px'}}>🕒 Entrega: {o.deliveryTime}</span>}
-                    {o.scheduledTime && <span className="badge" style={{backgroundColor: '#FF5722', fontSize: '0.7rem', marginTop: '4px'}}>⏱ Cocina: {o.scheduledTime}</span>}
-                  </div>
-                </div>
-                <div style={{fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.5rem 0'}}>
-                  L. {o.total.toFixed(2)} - {o.items?.length || 0} items
-                </div>
-                <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem'}}>
-                  <button className="btn-secondary" onClick={() => setSummaryOrder(o)}>👁️ Ver Resumen de Pedido</button>
-                  <button className="btn-primary" onClick={() => updateOrderStatus(o.id, 'estadoCocina', 'LISTO')}>Marcar Listo</button>
-                  {o.estadoPago === 'PENDIENTE' ? (
-                    <button className="btn-primary" style={{backgroundColor: '#FF9800', color: 'white'}} onClick={() => { setPaymentMethod('EFECTIVO'); setAmountReceived(''); setSplitPayments(o.pagosMultiples || o.splitPayments || []); setCurrentPaymentAmount(''); setModalDeliveryFee(o.deliveryFee || 0); setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true); setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false); setIsPaymentCorrection(false); setPaymentModalOrder(o); }}>Cobrar</button>
-                  ) : (
-                    <>
-    <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #4CAF50', color: '#4CAF50'}} onClick={() => handleReprintInvoice(o)}>🖨️ Imprimir Factura</button>
-      {hasPermission('SUPERUSUARIO') && o.estadoPago !== 'PENDIENTE' && (
-        <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #FF5722', color: '#FF5722', marginTop: '0.25rem'}} onClick={() => { setIsPaymentCorrection(true); setPaymentMethod('EFECTIVO'); setAmountReceived(''); setSplitPayments(o.pagosMultiples || o.splitPayments || []); setCurrentPaymentAmount(''); setModalDeliveryFee(o.deliveryFee || 0); setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true); setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false); setPaymentModalOrder(o); }}>⚠️ Editar Pago</button>
-      )}
-    <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #2196F3', color: '#2196F3'}} onClick={() => handleEditOrder(o)}>✏️ Editar Orden</button>
-  </>
-                  )}
-                  <div style={{display: 'flex', gap: '0.5rem'}}>
-                    <button className="btn-secondary" style={{flex: 1, padding: '0.4rem'}} onClick={() => handleEditOrder(o)} title="Editar"><FileEdit size={16}/></button>
-                    <button className="btn-secondary del-btn" style={{flex: 1, padding: '0.4rem', border: '1px solid var(--secondary-color)', fontSize: '0.85rem'}} onClick={() => handleCancelOrder(o)}>🗑️ Cancelar</button>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {activeOrders.filter(o => o.estadoCocina === 'PENDIENTE').length === 0 && <p style={{color: 'var(--text-secondary)', textAlign: 'center', fontSize: '0.9rem'}}>No hay órdenes en cocina.</p>}
+        <div
+          className={`kanban-col col-kitchen ${dragOverCol === 'PENDIENTE' ? 'is-drag-over' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDragOverCol('PENDIENTE'); }}
+          onDragLeave={() => setDragOverCol(null)}
+          onDrop={e => { e.preventDefault(); handleDropOnColumn('PENDIENTE'); }}
+        >
+          <div className="kanban-col-header header-kitchen">
+            <h3>🔥 En Cocina</h3>
+            <span className="kanban-col-count">{kitchenOrders.length}</span>
+          </div>
+          <div className="kanban-col-list">
+            <AnimatePresence>
+              {kitchenOrders.map(o => renderOrderCard(o, 'COCINA'))}
+            </AnimatePresence>
+            {kitchenOrders.length === 0 && <p className="kanban-empty-msg">No hay órdenes en cocina.</p>}
           </div>
         </div>
 
         {/* COLUMNA 3: Listos (Para entregar o Enviar a ruta) */}
-        <div className="kanban-col card" style={{minWidth: '320px', flex: 1, backgroundColor: 'rgba(255,255,255,0.02)'}}>
-          <h3 style={{borderBottom: '2px solid #FF9800', paddingBottom: '0.5rem', marginBottom: '1rem'}}>✅ Listos</h3>
-          <div style={{display: 'flex', flexDirection: 'column', gap: '1rem'}}>
-            {activeOrders.filter(o => o.estadoCocina === 'LISTO' && o.estadoEntrega === 'EN_LOCAL').map(o => (
-              <div key={o.id} style={{backgroundColor: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid #FF9800'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: '0.25rem'}}>
-                    <strong style={{textDecoration: o.estadoEntrega === 'ENTREGADO' ? 'line-through' : 'none'}}>{o.clientName}</strong>
-                    {o.clienteId && (
-                       <button className="icon-btn" style={{padding: '2px', color: 'var(--text-secondary)'}} title="Información del Cliente" onClick={() => openClientInfoModal(o.clienteId)}>
-                         <UserPlus size={16} />
-                       </button>
-                    )}
-                    <button className="icon-btn" style={{padding: '2px', color: '#ff9800'}} title="Recordar a Cocina" onClick={() => handlePingOrder(o.id)}>
-                      <Bell size={16} />
-                    </button>
-                  </div>
-                  <span className="badge" style={{backgroundColor: '#FF9800', color: 'black'}}>{o.orderType}</span>
-                </div>
-                <div style={{fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.5rem 0'}}>
-                  L. {o.total.toFixed(2)} | Pago: <strong style={{color: o.estadoPago === 'PENDIENTE' ? '#FF9800' : '#4CAF50'}}>{o.estadoPago}</strong>
-                </div>
-                <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem'}}>
-                  <button className="btn-secondary" onClick={() => setSummaryOrder(o)}>👁️ Ver Resumen de Pedido</button>
-                  {o.orderType.includes('ENVIO') ? (
-                    <button className="btn-secondary" onClick={() => { setDispatchOrder(o); setDriverName(''); setDriverPhone(''); setPayDriverFromRegister(true); setShowDispatchModal(true); }}>Enviar en Ruta</button>
-                  ) : (
-                    <button className="btn-primary" onClick={() => handleMarkDelivered(o)}>Entregar en Local</button>
-                  )}
-                  {o.estadoPago === 'PENDIENTE' ? (
-                    <button className="btn-primary" style={{backgroundColor: '#FF9800', color: 'white'}} onClick={() => { setPaymentMethod('EFECTIVO'); setAmountReceived(''); setSplitPayments(o.pagosMultiples || o.splitPayments || []); setCurrentPaymentAmount(''); setModalDeliveryFee(o.deliveryFee || 0); setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true); setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false); setIsPaymentCorrection(false); setPaymentModalOrder(o); }}>Cobrar</button>
-                  ) : (
-                    <>
-    <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #4CAF50', color: '#4CAF50'}} onClick={() => handleReprintInvoice(o)}>🖨️ Imprimir Factura</button>
-      {hasPermission('SUPERUSUARIO') && o.estadoPago !== 'PENDIENTE' && (
-        <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #FF5722', color: '#FF5722', marginTop: '0.25rem'}} onClick={() => { setIsPaymentCorrection(true); setPaymentMethod('EFECTIVO'); setAmountReceived(''); setSplitPayments(o.pagosMultiples || o.splitPayments || []); setCurrentPaymentAmount(''); setModalDeliveryFee(o.deliveryFee || 0); setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true); setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false); setPaymentModalOrder(o); }}>⚠️ Editar Pago</button>
-      )}
-    <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #2196F3', color: '#2196F3'}} onClick={() => handleEditOrder(o)}>✏️ Editar Orden</button>
-  </>
-                  )}
-                  <div style={{display: 'flex', gap: '0.5rem'}}>
-                    <button className="btn-secondary" style={{flex: 1, padding: '0.4rem'}} onClick={() => handleEditOrder(o)} title="Editar"><FileEdit size={16}/></button>
-                    <button className="btn-secondary del-btn" style={{flex: 1, padding: '0.4rem', border: '1px solid var(--secondary-color)', fontSize: '0.85rem'}} onClick={() => handleCancelOrder(o)}>🗑️ Cancelar</button>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {activeOrders.filter(o => o.estadoCocina === 'LISTO' && o.estadoEntrega === 'EN_LOCAL').length === 0 && <p style={{color: 'var(--text-secondary)', textAlign: 'center', fontSize: '0.9rem'}}>No hay órdenes listas en local.</p>}
+        <div
+          className={`kanban-col col-ready ${dragOverCol === 'LISTO' ? 'is-drag-over' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDragOverCol('LISTO'); }}
+          onDragLeave={() => setDragOverCol(null)}
+          onDrop={e => { e.preventDefault(); handleDropOnColumn('LISTO'); }}
+        >
+          <div className="kanban-col-header header-ready">
+            <h3>✅ Listos</h3>
+            <span className="kanban-col-count">{readyOrders.length}</span>
+          </div>
+          <div className="kanban-col-list">
+            <AnimatePresence>
+              {readyOrders.map(o => renderOrderCard(o, 'LISTO'))}
+            </AnimatePresence>
+            {readyOrders.length === 0 && <p className="kanban-empty-msg">No hay órdenes listas en local.</p>}
           </div>
         </div>
 
         {/* COLUMNA 4: Pendientes de Pago */}
-        <div className="kanban-col card" style={{minWidth: '320px', flex: 1, backgroundColor: 'rgba(255,255,255,0.02)'}}>
-          <h3 style={{borderBottom: '2px solid #FF9800', paddingBottom: '0.5rem', marginBottom: '1rem'}}>⏳ Pendientes de Pago</h3>
-          <div style={{display: 'flex', flexDirection: 'column', gap: '1rem'}}>
-            {activeOrders.filter(o => o.estadoPago === 'PENDIENTE' && o.estadoEntrega === 'ENTREGADO').map(o => (
-              <div key={o.id} style={{backgroundColor: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid #FF9800'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: '0.25rem'}}>
-                    <strong style={{textDecoration: o.estadoEntrega === 'ENTREGADO' ? 'line-through' : 'none'}}>{o.clientName}</strong>
-                    {o.clienteId && (
-                       <button className="icon-btn" style={{padding: '2px', color: 'var(--text-secondary)'}} title="Información del Cliente" onClick={() => openClientInfoModal(o.clienteId)}>
-                         <UserPlus size={16} />
-                       </button>
-                    )}
-                  </div>
-                  <span className="badge" style={{backgroundColor: '#FF9800', color: 'white'}}>{o.orderType}</span>
-                </div>
-                {o.driverName && (
-                  <div style={{fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem'}}>🛵 {o.driverName}</div>
-                )}
-                <div style={{fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.5rem 0'}}>
-                  L. {o.total.toFixed(2)} | Pago: <strong style={{color: '#FF9800'}}>{o.estadoPago}</strong>
-                </div>
-                <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem'}}>
-                  <button className="btn-primary" style={{backgroundColor: '#FF9800', color: 'white'}} onClick={() => { setPaymentMethod('EFECTIVO'); setAmountReceived(''); setSplitPayments(o.pagosMultiples || o.splitPayments || []); setCurrentPaymentAmount(''); setModalDeliveryFee(o.deliveryFee || 0); setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true); setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false); setIsPaymentCorrection(false); setIsPaymentCorrection(false); setPaymentModalOrder(o); }}>Cobrar Ahora</button>
-                  <>
-    <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #4CAF50', color: '#4CAF50'}} onClick={() => handleReprintInvoice(o)}>🖨️ Imprimir Factura</button>
-      {hasPermission('SUPERUSUARIO') && o.estadoPago !== 'PENDIENTE' && (
-        <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #FF5722', color: '#FF5722', marginTop: '0.25rem'}} onClick={() => { setIsPaymentCorrection(true); setPaymentMethod('EFECTIVO'); setAmountReceived(''); setSplitPayments(o.pagosMultiples || o.splitPayments || []); setCurrentPaymentAmount(''); setModalDeliveryFee(o.deliveryFee || 0); setIncludeDeliveryInInvoice(o.includeDeliveryInInvoice ?? true); setDeliveryPaidByTransfer(o.deliveryPaidByTransfer || false); setPaymentModalOrder(o); }}>⚠️ Editar Pago</button>
-      )}
-    <button className="btn-secondary" style={{padding: '0.4rem', border: '1px solid #2196F3', color: '#2196F3'}} onClick={() => handleEditOrder(o)}>✏️ Editar Orden</button>
-  </>
-                  <button className="btn-secondary del-btn" style={{padding: '0.4rem', border: '1px solid var(--secondary-color)', fontSize: '0.85rem'}} onClick={() => handleCancelOrder(o)}>🗑️ Cancelar Orden</button>
-                </div>
-              </div>
-            ))}
-            {activeOrders.filter(o => o.estadoPago === 'PENDIENTE' && o.estadoEntrega === 'ENTREGADO').length === 0 && <p style={{color: 'var(--text-secondary)', textAlign: 'center', fontSize: '0.9rem'}}>No hay órdenes pendientes de pago.</p>}
+        <div
+          className={`kanban-col col-unpaid ${dragOverCol === 'ENTREGADO' ? 'is-drag-over' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDragOverCol('ENTREGADO'); }}
+          onDragLeave={() => setDragOverCol(null)}
+          onDrop={e => { e.preventDefault(); handleDropOnColumn('ENTREGADO'); }}
+        >
+          <div className="kanban-col-header header-unpaid">
+            <h3>⏳ Pendientes de Pago</h3>
+            <span className="kanban-col-count">{unpaidDeliveredOrders.length}</span>
+          </div>
+          <div className="kanban-col-list">
+            <AnimatePresence>
+              {unpaidDeliveredOrders.map(o => renderOrderCard(o, 'PENDIENTE_PAGO'))}
+            </AnimatePresence>
+            {unpaidDeliveredOrders.length === 0 && <p className="kanban-empty-msg">No hay órdenes pendientes de pago.</p>}
           </div>
         </div>
 
         {/* COLUMNA 5: Entregados Hoy */}
-        <div className="kanban-col card" style={{minWidth: '320px', flex: 1, backgroundColor: 'rgba(255,255,255,0.02)', opacity: 0.8}}>
-          <h3 style={{borderBottom: '2px solid #4CAF50', paddingBottom: '0.5rem', marginBottom: '1rem'}}>✅ Finalizados Hoy</h3>
-          <div style={{display: 'flex', flexDirection: 'column', gap: '1rem'}}>
-            {activeOrders.filter(o => o.estadoEntrega === 'ENTREGADO' && (o.estadoPago === 'PAGADO' || o.estadoPago === 'CREDITO' || o.estadoPago === 'CONSUMO_PROPIO')).map(o => (
-              <div key={o.id} style={{backgroundColor: 'var(--bg-secondary)', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid #4CAF50', opacity: 0.7}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: '0.25rem'}}>
-                    <strong style={{textDecoration: 'line-through'}}>{o.clientName}</strong>
-                    {o.clienteId && (
-                       <button className="icon-btn" style={{padding: '2px', color: 'var(--text-secondary)'}} title="Información del Cliente" onClick={() => openClientInfoModal(o.clienteId)}>
-                         <UserPlus size={16} />
-                       </button>
-                    )}
-                  </div>
-                  <span className="badge" style={{backgroundColor: '#4CAF50', color: 'white'}}>{o.orderType}</span>
-                </div>
-                <div style={{fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.5rem 0'}}>
-                  L. {o.total.toFixed(2)} | Pago: <strong>{o.estadoPago}</strong>
-                </div>
-                {o.invoiceId && <div style={{fontSize: '0.8rem', color: 'var(--text-secondary)'}}>Fac: {o.invoiceId}</div>}
-                  {hasPermission('SUPERUSUARIO') && (
-                    <div style={{display: 'flex', gap: '0.5rem', marginTop: '0.5rem'}}>
-                      <button className="btn-secondary" style={{flex: 1, padding: '0.4rem', border: '1px solid #FF9800', color: '#FF9800'}} onClick={() => setSuperAuthAction({ type: 'EDIT_ORDER', order: o })}>Editar Orden</button>
-                      <button className="btn-secondary" style={{flex: 1, padding: '0.4rem', border: '1px solid #4CAF50', color: '#4CAF50'}} onClick={() => setSuperAuthAction({ type: 'EDIT_PAYMENT', order: o })}>Editar Pago</button>
-                    </div>
-                  )}
-              </div>
-            ))}
-            {activeOrders.filter(o => o.estadoEntrega === 'ENTREGADO').length === 0 && <p style={{color: 'var(--text-secondary)', textAlign: 'center', fontSize: '0.9rem'}}>Sin entregas hoy.</p>}
+        <div
+          className={`kanban-col col-finished ${dragOverCol === 'ENTREGADO' ? 'is-drag-over' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDragOverCol('ENTREGADO'); }}
+          onDragLeave={() => setDragOverCol(null)}
+          onDrop={e => { e.preventDefault(); handleDropOnColumn('ENTREGADO'); }}
+        >
+          <div className="kanban-col-header header-finished">
+            <h3>🏁 Finalizados Hoy</h3>
+            <span className="kanban-col-count">{finishedOrders.length}</span>
+          </div>
+          <div className="kanban-col-list">
+            <AnimatePresence>
+              {finishedOrders.map(o => renderOrderCard(o, 'FINALIZADO'))}
+            </AnimatePresence>
+            {finishedOrders.length === 0 && <p className="kanban-empty-msg">Sin entregas hoy.</p>}
           </div>
         </div>
 
@@ -1815,10 +2159,11 @@ export default function POS() {
                     {remaining === 0 && (
                       <button 
                         className="btn-primary" 
-                        style={{ padding: '1rem', fontSize: '1.2rem', flex: 2 }}
+                        style={{ padding: '1rem', fontSize: '1.2rem', flex: 2, opacity: isProcessingPayment ? 0.65 : 1 }}
+                        disabled={isProcessingPayment}
                         onClick={() => handleConfirmPayment()}
                       >
-                        ✅ Finalizar Cobro
+                        {isProcessingPayment ? '⏳ Procesando Cobro...' : '✅ Finalizar Cobro'}
                       </button>
                     )}
                   </div>
@@ -2168,17 +2513,30 @@ export default function POS() {
               </div>
 
               <div style={{display: 'flex', gap: '0.5rem', marginTop: '0.5rem'}}>
-                <button className="btn-secondary" style={{flex: 1, padding: '1rem'}} onClick={() => handleSendToKitchen(true)}>
-                  📝 Guardar Borrador
+                <button
+                  className="btn-secondary"
+                  style={{flex: 1, padding: '1rem', opacity: busyActions['submit-order'] ? 0.65 : 1}}
+                  disabled={!!busyActions['submit-order']}
+                  onClick={() => handleSendToKitchen(true)}
+                >
+                  {busyActions['submit-order'] ? '⏳ Guardando...' : '📝 Guardar Borrador'}
                 </button>
-                <button className="btn-primary send-btn" style={{flex: 2, padding: '1rem'}} onClick={() => {
+                <button
+                  className="btn-primary send-btn"
+                  style={{flex: 2, padding: '1rem', opacity: busyActions['submit-order'] ? 0.65 : 1}}
+                  disabled={!!busyActions['submit-order']}
+                  onClick={() => {
                    if (!selectedCustomer) {
                      toast.error("⚠️ Por favor, busca y selecciona un cliente primero (Paso 1).");
                      return;
                    }
                    handleSendToKitchen(false);
                 }}>
-                  <Send size={20} /> {editingOrderId ? 'Actualizar Orden' : 'Confirmar y Enviar a Cocina'}
+                  {busyActions['submit-order'] ? (
+                    <><Loader2 size={20} className="spin" /> Enviando...</>
+                  ) : (
+                    <><Send size={20} /> {editingOrderId ? 'Actualizar Orden' : 'Confirmar y Enviar a Cocina'}</>
+                  )}
                 </button>
               </div>
 
