@@ -1499,12 +1499,12 @@ export default function POS() {
 
       {/* MODAL / DRAWER DE NUEVA ORDEN */}
       {isCreatingOrder && (
-        <div className="modal-overlay" style={{backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 100, display: 'flex', justifyContent: 'flex-end'}}>
-          <div className="modal-card" style={{width: '95%', maxWidth: '1200px', height: '95vh', margin: '2.5vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden'}}>
+        <div className="modal-overlay pos-order-modal-overlay">
+          <div className="modal-card pos-order-modal-card">
             
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', backgroundColor: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)'}}>
-              <h2 style={{margin: 0}}>📝 {editingOrderId ? 'Editando Orden' : 'Armar Nueva Orden'}</h2>
-              <button className="icon-btn" style={{fontSize: '1.5rem'}} onClick={() => {
+            <div className="pos-order-modal-header">
+              <h2>📝 {editingOrderId ? 'Editando Orden' : 'Armar Nueva Orden'}</h2>
+              <button className="icon-btn pos-order-close-btn" onClick={() => {
                 setIsCreatingOrder(false);
                 setEditingOrderId(null);
                 setCart([]);
