@@ -2394,7 +2394,7 @@ export default function POS() {
       )}
 
       {showScheduleModal && (
-        <div className="modal-overlay" style={{zIndex: 120}}>
+        <div className="modal-overlay" style={{zIndex: 1200}}>
           <div className="modal-card card" style={{maxWidth: '400px'}}>
             <h2>Programar Orden</h2>
             
@@ -2419,7 +2419,7 @@ export default function POS() {
       )}
 
       {showCheckoutModal && (
-        <div className="modal-overlay" style={{zIndex: 110}}>
+        <div className="modal-overlay" style={{zIndex: 1100}}>
           <div className="modal-card card" style={{maxWidth: '600px', width: '90%', maxHeight: '90vh', overflowY: 'auto'}}>
             <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid var(--accent-color)', paddingBottom: '0.5rem', marginBottom: '1.5rem'}}>
                 <h2 style={{margin: 0}}>🛒 Checkout de la Orden</h2>

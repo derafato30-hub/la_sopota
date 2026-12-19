@@ -1033,11 +1033,11 @@
 /* ==========================================================================
    MODAL DE NUEVA ORDEN — ESTÉTICA SAMSUNG ONE UI + GLASSMORPHISM
    ========================================================================== */
-.pos-order-modal-overlay {
+.modal-overlay.pos-order-modal-overlay {
   background: rgba(2, 6, 23, 0.72) !important;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  z-index: 100;
+  z-index: 1000 !important;
   display: flex;
   justify-content: flex-end;
   padding: 0;
