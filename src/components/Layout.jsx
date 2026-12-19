@@ -19,12 +19,13 @@ import {
   Shield,
   Zap,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Lock
 } from 'lucide-react';
 import './Layout.css';
 
 export default function Layout() {
-  const { currentUser, userRole, hasPermission } = useAuth();
+  const { currentUser, userRole, hasPermission, isAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -159,6 +160,16 @@ export default function Layout() {
             <Link to="/colaboradores" className={`nav-item ${location.pathname === '/colaboradores' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
               <UserCog size={20} />
               <span>Colaboradores</span>
+            </Link>
+          )}
+
+          {isAdmin && (
+            <Link to="/admin-logs" className={`nav-item ${location.pathname === '/admin-logs' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
+              <Lock size={20} color="#fb923c" />
+              <span style={{display: 'flex', flexDirection: 'column'}}>
+                <span>Bitácora (Logs)</span>
+                <span style={{fontSize: '0.7rem', color: '#fb923c', fontWeight: 'bold'}}>🔐 Solo Admin</span>
+              </span>
             </Link>
           )}
         </nav>

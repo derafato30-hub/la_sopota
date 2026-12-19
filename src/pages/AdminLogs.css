@@ -1,0 +1,438 @@
+/* ==========================================================================
+   ADMIN LOGS / BITÁCORA DE AUDITORÍA — SAMSUNG ONE UI + GLASSMORPHISM
+   ========================================================================== */
+
+.admin-logs-lock-screen,
+.admin-logs-denied {
+  min-height: calc(100vh - 4rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(249, 115, 22, 0.14), transparent 42%),
+    radial-gradient(circle at 80% 75%, rgba(59, 130, 246, 0.15), transparent 45%);
+}
+
+.admin-logs-lock-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 2rem;
+  border-radius: 26px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  text-align: center;
+}
+
+.admin-logs-lock-icon {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 1.15rem;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.28), rgba(234, 88, 12, 0.15));
+  border: 1.5px solid rgba(251, 146, 60, 0.6);
+  color: #fb923c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-logs-lock-card h2 {
+  margin: 0 0 0.5rem 0;
+  color: #f8fafc;
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+
+.admin-logs-lock-subtitle {
+  margin: 0 0 1.5rem 0;
+  color: #94a3b8;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.admin-logs-lock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.admin-logs-pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.admin-logs-pwd-wrap input {
+  width: 100%;
+  padding: 0.85rem 2.75rem 0.85rem 1rem;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.6);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 1rem;
+  outline: none;
+}
+
+.admin-logs-pwd-wrap input:focus {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.22);
+}
+
+.admin-logs-eye-btn {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.admin-logs-unlock-btn {
+  min-height: 50px;
+  border-radius: 16px;
+  border: 1px solid rgba(251, 146, 60, 0.7);
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(249, 115, 22, 0.3);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.admin-logs-unlock-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.admin-logs-unlock-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* DASHBOARD DE LOGS */
+.admin-logs-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  padding: 0.5rem;
+  min-height: calc(100vh - 3rem);
+  background:
+    radial-gradient(circle at 10% 15%, rgba(249, 115, 22, 0.09), transparent 40%),
+    radial-gradient(circle at 90% 20%, rgba(59, 130, 246, 0.1), transparent 45%);
+}
+
+.admin-logs-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-logs-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.admin-logs-badge-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: rgba(249, 115, 22, 0.22);
+  border: 1px solid rgba(251, 146, 60, 0.5);
+  color: #fb923c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-logs-title-wrap h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.admin-logs-title-wrap p {
+  margin: 2px 0 0 0;
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+
+.admin-logs-header-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.logs-btn {
+  min-height: 40px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 14px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.logs-btn-export {
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.logs-btn-lock {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+/* KPIs */
+.admin-logs-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.85rem;
+}
+
+.logs-kpi-card {
+  padding: 0.95rem 1.15rem;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kpi-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-val {
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.kpi-orange { color: #fb923c; }
+.kpi-blue { color: #60a5fa; }
+.kpi-green { color: #4ade80; }
+
+/* FILTROS */
+.admin-logs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  align-items: center;
+}
+
+.logs-search-box {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
+}
+
+.logs-search-box input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.logs-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
+}
+
+.logs-filter-group select,
+.logs-date-input {
+  background: transparent;
+  border: none;
+  color: #f8fafc;
+  font-size: 0.85rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.logs-filter-group select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.logs-date-input {
+  padding: 0.45rem 0.75rem;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* LISTA DE LOGS */
+.admin-logs-table-wrap {
+  flex: 1;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 1rem;
+}
+
+.admin-logs-loading,
+.admin-logs-empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.admin-logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.admin-log-row {
+  padding: 0.85rem 1rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-log-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.log-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.log-row-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.log-module-pill {
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.22);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  letter-spacing: 0.04em;
+}
+
+.log-action-pill {
+  font-size: 0.74rem;
+  font-weight: 900;
+  padding: 0.18rem 0.65rem;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+}
+
+.log-action-pill.tone-danger {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+}
+
+.log-action-pill.tone-success {
+  background: rgba(34, 197, 94, 0.22);
+  color: #bbf7d0;
+  border: 1px solid rgba(74, 222, 128, 0.55);
+}
+
+.log-action-pill.tone-warning {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+}
+
+.log-action-pill.tone-info {
+  background: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+
+.log-timestamp {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-details {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: #f8fafc;
+  line-height: 1.35;
+}
+
+.log-user-line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
