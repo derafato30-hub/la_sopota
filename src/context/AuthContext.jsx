@@ -12,6 +12,7 @@ export function useAuth() {
 
 const DEFAULT_INACTIVITY_MINUTES = 15;
 const WARNING_SECONDS = 60;
+const LAST_ACTIVITY_KEY = 'lasopota_last_activity';
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
@@ -29,9 +30,24 @@ export function AuthProvider({ children }) {
   const [showInactivityWarning, setShowInactivityWarning] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(WARNING_SECONDS);
 
-  const lastActivityRef = useRef(Date.now());
+  const getInitialLastActivity = () => {
+    try {
+      const saved = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
+      if (saved && !isNaN(saved)) return saved;
+    } catch {}
+    return Date.now();
+  };
+
+  const lastActivityRef = useRef(getInitialLastActivity());
   const warningOpenRef = useRef(false);
   const loggingOutRef = useRef(false);
+
+  const persistLastActivity = useCallback((ts = Date.now()) => {
+    lastActivityRef.current = ts;
+    try {
+      localStorage.setItem(LAST_ACTIVITY_KEY, String(ts));
+    } catch {}
+  }, []);
 
   // Escuchar configuración global de seguridad (inactivityTimeoutMinutes)
   useEffect(() => {
@@ -58,7 +74,8 @@ export function AuthProvider({ children }) {
       if (user) {
         setCurrentUser(user);
         loggingOutRef.current = false;
-        lastActivityRef.current = Date.now();
+        const saved = getInitialLastActivity();
+        lastActivityRef.current = saved;
 
         // Use onSnapshot to listen for live permission changes!
         unsubscribeDoc = onSnapshot(
@@ -117,15 +134,39 @@ export function AuthProvider({ children }) {
   }, []);
 
   const resetActivityTimer = useCallback(() => {
-    lastActivityRef.current = Date.now();
+    persistLastActivity(Date.now());
     if (warningOpenRef.current) {
       warningOpenRef.current = false;
       setShowInactivityWarning(false);
       setSecondsRemaining(WARNING_SECONDS);
     }
-  }, []);
+  }, [persistLastActivity]);
 
-  // Control de sesión por inactividad
+  const forceInactivityLogout = useCallback(async () => {
+    if (!currentUser || loggingOutRef.current) return;
+    loggingOutRef.current = true;
+    warningOpenRef.current = false;
+    setShowInactivityWarning(false);
+    try {
+      localStorage.removeItem(LAST_ACTIVITY_KEY);
+    } catch {}
+    try {
+      await logAuditAction(
+        'CIERRE_SESION_INACTIVIDAD',
+        'AUTH',
+        `Sesión cerrada automáticamente tras ${inactivityMinutes} min de inactividad en ${getDeviceSummary()}`,
+        { uid: currentUser.uid, email: currentUser.email, name: userName }
+      );
+    } catch (err) {
+      console.error(err);
+    }
+    await signOut(auth);
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login?reason=inactivity';
+    }
+  }, [currentUser, inactivityMinutes, userName]);
+
+  // Control de sesión por inactividad (con persistencia en localStorage y verificación al despertar)
   useEffect(() => {
     if (!currentUser || inactivityMinutes <= 0) {
       setShowInactivityWarning(false);
@@ -133,42 +174,26 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
-    const handleUserActivity = () => {
-      // Si ya está abierto el aviso de advertencia, solo el botón "Seguir Conectado" lo resetea
-      if (!warningOpenRef.current) {
-        lastActivityRef.current = Date.now();
-      }
-    };
+    const timeoutMs = inactivityMinutes * 60 * 1000;
+    const effectiveWarningMs = Math.min(WARNING_SECONDS * 1000, Math.floor(timeoutMs * 0.35));
+    const warningThresholdMs = Math.max(0, timeoutMs - effectiveWarningMs);
 
-    events.forEach(ev => window.addEventListener(ev, handleUserActivity, { passive: true }));
+    const checkInactivity = () => {
+      if (!currentUser || loggingOutRef.current) return true;
+      let storedLast = lastActivityRef.current;
+      try {
+        const lsVal = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
+        if (lsVal && !isNaN(lsVal)) {
+          storedLast = Math.max(storedLast, lsVal);
+        }
+      } catch {}
 
-    const interval = setInterval(async () => {
-      if (!currentUser || loggingOutRef.current) return;
-
-      const timeoutMs = inactivityMinutes * 60 * 1000;
-      const warningMs = Math.max(0, timeoutMs - WARNING_SECONDS * 1000);
-      const elapsed = Date.now() - lastActivityRef.current;
-
+      const elapsed = Date.now() - storedLast;
       if (elapsed >= timeoutMs) {
-        loggingOutRef.current = true;
-        warningOpenRef.current = false;
-        setShowInactivityWarning(false);
-        try {
-          await logAuditAction(
-            'CIERRE_SESION_INACTIVIDAD',
-            'AUTH',
-            `Sesión cerrada automáticamente tras ${inactivityMinutes} min de inactividad en ${getDeviceSummary()}`,
-            { uid: currentUser.uid, email: currentUser.email, name: userName }
-          );
-        } catch (err) {
-          console.error(err);
-        }
-        await signOut(auth);
-        if (typeof window !== 'undefined') {
-          window.location.href = '/login?reason=inactivity';
-        }
-      } else if (elapsed >= warningMs) {
+        forceInactivityLogout();
+        return true;
+      }
+      if (elapsed >= warningThresholdMs) {
         const secsLeft = Math.max(1, Math.ceil((timeoutMs - elapsed) / 1000));
         if (!warningOpenRef.current) {
           warningOpenRef.current = true;
@@ -176,13 +201,46 @@ export function AuthProvider({ children }) {
         }
         setSecondsRemaining(secsLeft);
       }
-    }, 1000);
+      return false;
+    };
+
+    // Verificar inmediatamente al montar / cambiar configuración
+    if (checkInactivity()) return;
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'click'];
+    let lastWrite = 0;
+    const handleUserActivity = () => {
+      // Primero verificar si el tiempo ya expiró antes de reiniciar el contador
+      if (checkInactivity()) return;
+      if (!warningOpenRef.current) {
+        const now = Date.now();
+        lastActivityRef.current = now;
+        if (now - lastWrite > 3000) {
+          lastWrite = now;
+          persistLastActivity(now);
+        }
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (!document.hidden) {
+        checkInactivity();
+      }
+    };
+
+    events.forEach(ev => window.addEventListener(ev, handleUserActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    const interval = setInterval(checkInactivity, 1000);
 
     return () => {
       events.forEach(ev => window.removeEventListener(ev, handleUserActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
       clearInterval(interval);
     };
-  }, [currentUser, inactivityMinutes, userName]);
+  }, [currentUser, inactivityMinutes, forceInactivityLogout, persistLastActivity]);
 
   const roleUpper = (userRole || '').toString().trim().toUpperCase();
   const emailLower = (currentUser?.email || '').toLowerCase().trim();

@@ -357,6 +357,7 @@ export default function AdminLogs() {
               disabled={savingTimeout}
               onChange={e => handleUpdateInactivityTimeout(e.target.value)}
             >
+              <option value={1}>Inactividad: 1 min (Prueba)</option>
               <option value={5}>Inactividad: 5 min</option>
               <option value={10}>Inactividad: 10 min</option>
               <option value={15}>Inactividad: 15 min</option>

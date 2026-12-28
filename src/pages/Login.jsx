@@ -60,6 +60,9 @@ export default function Login() {
       }
 
       setAuditUserName(resolvedName);
+      try {
+        localStorage.setItem('lasopota_last_activity', String(Date.now()));
+      } catch {}
       await logAuditAction(
         'INICIO_SESION',
         'AUTH',
