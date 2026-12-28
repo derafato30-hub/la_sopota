@@ -1,17 +1,18 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, query, orderBy, limit, onSnapshot, getDocs, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
+import { logAuditAction } from '../utils/auditLogger';
 import { toast } from 'sonner';
 import {
   ShieldCheck, Lock, Unlock, Search, RefreshCw, Download,
-  Calendar, User, Layers, Activity, Eye, EyeOff, Loader2, ShieldAlert
+  Calendar, User, Layers, Activity, Eye, EyeOff, Loader2, ShieldAlert, Clock
 } from 'lucide-react';
 import './AdminLogs.css';
 
 export default function AdminLogs() {
-  const { currentUser, isAdmin } = useAuth();
+  const { currentUser, userName, isAdmin, inactivityMinutes } = useAuth();
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -20,8 +21,10 @@ export default function AdminLogs() {
 
   // Logs state
   const [logs, setLogs] = useState([]);
+  const [userNamesMap, setUserNamesMap] = useState({}); // uid/email -> real name
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [fetchLimit, setFetchLimit] = useState(300);
+  const [savingTimeout, setSavingTimeout] = useState(false);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -64,6 +67,21 @@ export default function AdminLogs() {
     if (!isUnlocked || !isAdmin) return;
     setLoadingLogs(true);
 
+    // Cargar directorio de usuarios para mapear siempre nombres reales en lugar de correos
+    getDocs(collection(db, 'users'))
+      .then((snap) => {
+        const map = {};
+        snap.forEach((d) => {
+          const data = d.data();
+          if (data?.name) {
+            map[d.id] = data.name.trim();
+            if (data.email) map[data.email.toLowerCase().trim()] = data.name.trim();
+          }
+        });
+        setUserNamesMap(map);
+      })
+      .catch((err) => console.warn('Error cargando nombres de usuarios:', err));
+
     const q = query(
       collection(db, 'auditLogs'),
       orderBy('timestamp', 'desc'),
@@ -95,6 +113,17 @@ export default function AdminLogs() {
     return () => unsub();
   }, [isUnlocked, isAdmin, fetchLimit]);
 
+  const resolveUserName = (log) => {
+    const uid = log?.user?.uid;
+    const email = (log?.user?.email || '').toLowerCase().trim();
+    const rawName = (log?.user?.name || '').trim();
+    if (uid && userNamesMap[uid]) return userNamesMap[uid];
+    if (email && userNamesMap[email]) return userNamesMap[email];
+    if (rawName && !rawName.includes('@')) return rawName;
+    if (email) return email.split('@')[0];
+    return 'Usuario';
+  };
+
   const uniqueModules = useMemo(() => {
     const set = new Set(logs.map(l => l.module).filter(Boolean));
     return Array.from(set).sort();
@@ -106,15 +135,12 @@ export default function AdminLogs() {
   }, [logs]);
 
   const uniqueUsers = useMemo(() => {
-    const map = new Map();
+    const set = new Set();
     logs.forEach(l => {
-      const email = l.user?.email;
-      if (email && !map.has(email)) {
-        map.set(email, l.user?.name || email);
-      }
+      set.add(resolveUserName(l));
     });
-    return Array.from(map.entries()).map(([email, name]) => ({ email, name }));
-  }, [logs]);
+    return Array.from(set).sort();
+  }, [logs, userNamesMap]);
 
   const filteredLogs = useMemo(() => {
     const now = new Date();
@@ -125,7 +151,7 @@ export default function AdminLogs() {
     return logs.filter(l => {
       if (moduleFilter !== 'ALL' && l.module !== moduleFilter) return false;
       if (actionFilter !== 'ALL' && l.action !== actionFilter) return false;
-      if (userFilter !== 'ALL' && l.user?.email !== userFilter) return false;
+      if (userFilter !== 'ALL' && resolveUserName(l) !== userFilter) return false;
 
       if (dateFilter !== 'ALL' && l.tsDate) {
         const ms = l.tsDate.getTime();
@@ -142,8 +168,7 @@ export default function AdminLogs() {
           l.action,
           l.module,
           l.details,
-          l.user?.email,
-          l.user?.name
+          resolveUserName(l)
         ]
           .filter(Boolean)
           .join(' ')
@@ -153,7 +178,7 @@ export default function AdminLogs() {
 
       return true;
     });
-  }, [logs, moduleFilter, actionFilter, userFilter, dateFilter, customDate, searchTerm]);
+  }, [logs, moduleFilter, actionFilter, userFilter, dateFilter, customDate, searchTerm, userNamesMap]);
 
   const todayCount = useMemo(() => {
     const now = new Date();
@@ -166,24 +191,57 @@ export default function AdminLogs() {
     if (upper.includes('CANCEL') || upper.includes('ELIMINAR') || upper.includes('BORRAR') || upper.includes('LIMPIAR')) {
       return 'tone-danger';
     }
-    if (upper.includes('COBRO') || upper.includes('PAG') || upper.includes('LISTO') || upper.includes('CIERRE')) {
+    if (upper.includes('COBRO') || upper.includes('PAG') || upper.includes('LISTO') || upper.includes('CIERRE') || upper.includes('INICIO_SESION')) {
       return 'tone-success';
     }
-    if (upper.includes('REABRIR') || upper.includes('ACTUALIZAR') || upper.includes('EDIT')) {
+    if (upper.includes('REABRIR') || upper.includes('ACTUALIZAR') || upper.includes('EDIT') || upper.includes('INACTIVIDAD')) {
       return 'tone-warning';
     }
     return 'tone-info';
   };
 
+  const handleUpdateInactivityTimeout = async (minutes) => {
+    if (savingTimeout) return;
+    setSavingTimeout(true);
+    try {
+      await setDoc(
+        doc(db, 'app_config', 'security'),
+        {
+          inactivityTimeoutMinutes: Number(minutes),
+          updatedAt: serverTimestamp(),
+          updatedBy: userName || currentUser?.email || 'Admin'
+        },
+        { merge: true }
+      );
+      await logAuditAction(
+        'CONFIG_INACTIVIDAD',
+        'SEGURIDAD',
+        Number(minutes) === 0
+          ? 'Se desactivó el cierre automático por inactividad'
+          : `Tiempo de cierre por inactividad ajustado a ${minutes} minutos`,
+        { uid: currentUser?.uid, email: currentUser?.email, name: userName }
+      );
+      toast.success(
+        Number(minutes) === 0
+          ? 'Cierre por inactividad desactivado'
+          : `Tiempo de inactividad actualizado a ${minutes} minutos`
+      );
+    } catch (err) {
+      console.error('Error guardando tiempo de inactividad:', err);
+      toast.error('No se pudo actualizar el tiempo de inactividad');
+    } finally {
+      setSavingTimeout(false);
+    }
+  };
+
   const handleExportCSV = () => {
     if (filteredLogs.length === 0) return toast.error('No hay registros para exportar');
-    const headers = ['Fecha y Hora', 'Módulo', 'Acción', 'Usuario', 'Correo', 'Detalles'];
+    const headers = ['Fecha y Hora', 'Módulo', 'Acción', 'Usuario', 'Detalles'];
     const rows = filteredLogs.map(l => [
       l.tsDate ? l.tsDate.toLocaleString('es-HN') : 'Pendiente',
       l.module || '',
       l.action || '',
-      l.user?.name || '',
-      l.user?.email || '',
+      resolveUserName(l),
       `"${(l.details || '').replace(/"/g, '""')}"`
     ]);
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -273,6 +331,21 @@ export default function AdminLogs() {
         </div>
 
         <div className="admin-logs-header-actions">
+          <div className="logs-filter-group" title="Tiempo de espera antes de cerrar sesión por inactividad">
+            <Clock size={15} color="#fb923c" />
+            <select
+              value={inactivityMinutes}
+              disabled={savingTimeout}
+              onChange={e => handleUpdateInactivityTimeout(e.target.value)}
+            >
+              <option value={5}>Inactividad: 5 min</option>
+              <option value={10}>Inactividad: 10 min</option>
+              <option value={15}>Inactividad: 15 min</option>
+              <option value={30}>Inactividad: 30 min</option>
+              <option value={60}>Inactividad: 60 min</option>
+              <option value={0}>Inactividad: Desactivada</option>
+            </select>
+          </div>
           <button type="button" className="logs-btn logs-btn-export" onClick={handleExportCSV}>
             <Download size={16} /> Exportar CSV
           </button>
@@ -342,9 +415,9 @@ export default function AdminLogs() {
           <User size={15} />
           <select value={userFilter} onChange={e => setUserFilter(e.target.value)}>
             <option value="ALL">Todos los Usuarios</option>
-            {uniqueUsers.map(u => (
-              <option key={u.email} value={u.email}>
-                {u.name !== u.email ? `${u.name} (${u.email})` : u.email}
+            {uniqueUsers.map(name => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>
@@ -421,8 +494,7 @@ export default function AdminLogs() {
                 <div className="log-user-line">
                   <User size={13} />
                   <span>
-                    <strong>{log.user?.name || 'Usuario'}</strong>
-                    {log.user?.email && log.user?.name !== log.user?.email ? ` · ${log.user.email}` : ''}
+                    <strong>{resolveUserName(log)}</strong>
                   </span>
                 </div>
               </div>

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { sendPasswordResetEmail } from 'firebase/auth';
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { toast } from 'sonner';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../firebase';
+import { logAuditAction, getDeviceSummary, setAuditUserName } from '../utils/auditLogger';
 import { ChefHat, Eye, EyeOff } from 'lucide-react';
 import './Login.css';
 
@@ -17,13 +18,16 @@ export default function Login() {
   const location = useLocation();
 
   
-  // Show error if redirected due to suspension
-  useState(() => {
+  // Show error if redirected due to suspension or inactivity
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
     if (location.state?.error === 'CUENTA_SUSPENDIDA') {
       auth.signOut();
       setError('Esta cuenta ha sido suspendida por el administrador.');
+    } else if (params.get('reason') === 'inactivity') {
+      setError('Tu sesión se cerró automáticamente por inactividad para proteger tu cuenta.');
     }
-  });
+  }, [location]);
 
   const handleReset = async () => {
     if (!email) {
@@ -43,7 +47,26 @@ export default function Login() {
     try {
       setError('');
       setLoading(true);
-      await signInWithEmailAndPassword(auth, email, password);
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+
+      let resolvedName = cred.user.displayName || email.split('@')[0];
+      try {
+        const uSnap = await getDoc(doc(db, 'users', cred.user.uid));
+        if (uSnap.exists() && uSnap.data()?.name) {
+          resolvedName = uSnap.data().name.trim();
+        }
+      } catch (fetchErr) {
+        console.warn('No se pudo obtener nombre de usuario para log:', fetchErr);
+      }
+
+      setAuditUserName(resolvedName);
+      await logAuditAction(
+        'INICIO_SESION',
+        'AUTH',
+        `${resolvedName} inició sesión desde ${getDeviceSummary()}`,
+        { uid: cred.user.uid, email: cred.user.email, name: resolvedName }
+      );
+
       navigate('/');
     } catch (err) {
       setError('Credenciales inválidas o error de conexión.');
