@@ -4,6 +4,7 @@ import { db } from '../../firebase';
 import { toast } from 'sonner';
 import { Calculator, CheckCircle2, AlertTriangle, Printer, History, DollarSign, PackageCheck, RefreshCw, BarChart3, Store, Receipt, Plus, Trash2, ArrowDownRight, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { logAuditAction } from '../../utils/auditLogger';
 import ExpressGastoModal from './ExpressGastoModal';
 import ExpressTrasladoModal from './ExpressTrasladoModal';
 import { clearBranchInventoryAndTests } from './expressResetService';
@@ -253,6 +254,14 @@ export default function ExpressCierre({ activeBranch, branches = [], onSelectBra
           totalExpenses: totalExpenses
         });
       }
+
+      await logAuditAction(
+        'CIERRE_EXPRESS',
+        'EXPRESS',
+        `Cierre en ${activeBranch.name}: Ventas L. ${totalSalesAmount.toFixed(2)}, Diferencia L. ${difference.toFixed(2)}`,
+        currentUser,
+        { critical: Math.abs(difference) >= 0.01, branchName: activeBranch.name, branchId: activeBranch.id }
+      );
 
       toast.success(`¡Cierre finalizado exitosamente para ${activeBranch.name}!`);
       if (onSessionUpdate && session) {

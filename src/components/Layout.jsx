@@ -3,6 +3,7 @@ import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
+import { logAuditAction, getDeviceSummary } from '../utils/auditLogger';
 import {
   LayoutDashboard,
   TrendingUp, 
@@ -25,7 +26,7 @@ import {
 import './Layout.css';
 
 export default function Layout() {
-  const { currentUser, userRole, hasPermission, isAdmin } = useAuth();
+  const { currentUser, userName, userRole, hasPermission, isAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -33,6 +34,14 @@ export default function Layout() {
 
   const handleLogout = async () => {
     try {
+      if (currentUser) {
+        await logAuditAction(
+          'CIERRE_SESION_MANUAL',
+          'AUTH',
+          `${userName || 'Usuario'} cerró sesión manualmente desde ${getDeviceSummary()}`,
+          { uid: currentUser.uid, email: currentUser.email, name: userName }
+        );
+      }
       await signOut(auth);
       navigate('/login');
     } catch (error) {

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { collection, query, orderBy, getDocs, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, onSnapshot, where, runTransaction, limit } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
+import { logAuditAction } from '../utils/auditLogger';
 import { toast } from 'sonner';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { TrendingUp, Wallet, ArrowRightLeft, FileText, CheckSquare, Plus, Activity, History, Cpu } from 'lucide-react';
@@ -66,6 +67,14 @@ function HistorialTab({ accounts }) {
       for (const d of accSnap.docs) {
         await updateDoc(doc(db, 'fin_accounts', d.id), { balance: 0 });
       }
+
+      await logAuditAction(
+        'REINICIAR_FINANZAS',
+        'FINANZAS',
+        'Reinició todas las transacciones de Finanzas y saldos a L. 0.00',
+        auth.currentUser,
+        { critical: true }
+      );
 
       toast.success("¡Base de datos de Finanzas reiniciada con éxito a L. 0.00!");
       fetchTransactions();
@@ -395,6 +404,14 @@ export default function Finanzas() {
       for (const d of accSnap.docs) {
         await updateDoc(doc(db, 'fin_accounts', d.id), { balance: 0 });
       }
+
+      await logAuditAction(
+        'REINICIAR_FINANZAS',
+        'FINANZAS',
+        'Reinició todas las transacciones de Finanzas y saldos a L. 0.00',
+        auth.currentUser,
+        { critical: true }
+      );
 
       toast.success("¡Base de datos de Finanzas reiniciada con éxito a L. 0.00!");
     } catch(err) {
@@ -763,6 +780,14 @@ function RegistrarTab({ accounts, currentUser }) {
         }
       });
       
+      await logAuditAction(
+        `FINANZAS_${txType}`,
+        'FINANZAS',
+        `Movimiento ${txType} por L. ${Number(amount).toFixed(2)} (${txType === 'TRANSFER' ? 'TRANSFERENCIA' : category}): ${desc || 'Registro manual'}`,
+        currentUser,
+        { critical: txType === 'TRANSFER' }
+      );
+
       toast.success('Transacción registrada con éxito');
       setAmount(''); setDesc(''); setSourceAcc(''); setDestAcc(''); setCategory(''); setNlpText('');
     } catch(err) {
@@ -1055,6 +1080,14 @@ function CxPTab({ accounts, currentUser }) {
         }
       });
 
+      await logAuditAction(
+        'CREAR_DEUDA',
+        'FINANZAS',
+        `Registró deuda "${debtName.trim()}" (${debtType}) por L. ${Number(debtAmount).toFixed(2)}`,
+        currentUser,
+        { critical: true }
+      );
+
       toast.success('Deuda registrada exitosamente');
       setShowNewCxP(false);
       setDebtName(''); setDebtAmount(''); setDueDate(''); setDestBank('');
@@ -1099,6 +1132,14 @@ function CxPTab({ accounts, currentUser }) {
           createdBy: currentUser.uid,
         });
       });
+
+      await logAuditAction(
+        'PAGAR_DEUDA',
+        'FINANZAS',
+        `Abonó/pagó L. ${Number(payAmount).toFixed(2)} a deuda "${selectedDebt.name}"`,
+        currentUser,
+        { critical: true }
+      );
 
       toast.success('Pago registrado exitosamente');
       setSelectedDebt(null);

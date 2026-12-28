@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, query, orderBy, limit, onSnapshot, getDocs, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, limit, onSnapshot, getDocs, doc, setDoc, serverTimestamp, where, Timestamp } from 'firebase/firestore';
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { logAuditAction } from '../utils/auditLogger';
+import { logAuditAction, isCriticalAuditAction } from '../utils/auditLogger';
 import { toast } from 'sonner';
 import {
   ShieldCheck, Lock, Unlock, Search, RefreshCw, Download,
-  Calendar, User, Layers, Activity, Eye, EyeOff, Loader2, ShieldAlert, Clock
+  Calendar, User, Layers, Activity, Eye, EyeOff, Loader2, ShieldAlert, Clock, Smartphone, MapPin
 } from 'lucide-react';
 import './AdminLogs.css';
 
@@ -33,6 +33,7 @@ export default function AdminLogs() {
   const [userFilter, setUserFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('ALL'); // 'ALL' | 'TODAY' | '7DAYS' | 'CUSTOM'
   const [customDate, setCustomDate] = useState('');
+  const [onlyCritical, setOnlyCritical] = useState(false);
 
   const handleUnlock = async (e) => {
     e.preventDefault();
@@ -82,8 +83,25 @@ export default function AdminLogs() {
       })
       .catch((err) => console.warn('Error cargando nombres de usuarios:', err));
 
+    const constraints = [];
+    const now = new Date();
+    if (dateFilter === 'TODAY') {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      constraints.push(where('timestamp', '>=', Timestamp.fromDate(start)));
+    } else if (dateFilter === '7DAYS') {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+      constraints.push(where('timestamp', '>=', Timestamp.fromDate(start)));
+    } else if (dateFilter === 'CUSTOM' && customDate) {
+      const [yy, mm, dd] = customDate.split('-').map(Number);
+      const start = new Date(yy, mm - 1, dd, 0, 0, 0, 0);
+      const end = new Date(yy, mm - 1, dd, 23, 59, 59, 999);
+      constraints.push(where('timestamp', '>=', Timestamp.fromDate(start)));
+      constraints.push(where('timestamp', '<=', Timestamp.fromDate(end)));
+    }
+
     const q = query(
       collection(db, 'auditLogs'),
+      ...constraints,
       orderBy('timestamp', 'desc'),
       limit(fetchLimit)
     );
@@ -111,7 +129,7 @@ export default function AdminLogs() {
     );
 
     return () => unsub();
-  }, [isUnlocked, isAdmin, fetchLimit]);
+  }, [isUnlocked, isAdmin, fetchLimit, dateFilter, customDate]);
 
   const resolveUserName = (log) => {
     const uid = log?.user?.uid;
@@ -152,6 +170,7 @@ export default function AdminLogs() {
       if (moduleFilter !== 'ALL' && l.module !== moduleFilter) return false;
       if (actionFilter !== 'ALL' && l.action !== actionFilter) return false;
       if (userFilter !== 'ALL' && resolveUserName(l) !== userFilter) return false;
+      if (onlyCritical && !(l.critical || isCriticalAuditAction(l.action))) return false;
 
       if (dateFilter !== 'ALL' && l.tsDate) {
         const ms = l.tsDate.getTime();
@@ -178,7 +197,7 @@ export default function AdminLogs() {
 
       return true;
     });
-  }, [logs, moduleFilter, actionFilter, userFilter, dateFilter, customDate, searchTerm, userNamesMap]);
+  }, [logs, moduleFilter, actionFilter, userFilter, dateFilter, customDate, searchTerm, userNamesMap, onlyCritical]);
 
   const todayCount = useMemo(() => {
     const now = new Date();
@@ -450,6 +469,16 @@ export default function AdminLogs() {
             <option value={1000}>Últimos 1000</option>
           </select>
         </div>
+
+        <button
+          type="button"
+          className={`logs-critical-toggle ${onlyCritical ? 'active' : ''}`}
+          onClick={() => setOnlyCritical(prev => !prev)}
+          title="Filtrar solo cancelaciones, edición de pagos, limpiezas, seguridad y cierres"
+        >
+          <ShieldAlert size={15} />
+          <span>{onlyCritical ? 'Solo Críticos (Activo)' : 'Solo Críticos'}</span>
+        </button>
       </div>
 
       {/* LOGS LIST */}
@@ -465,14 +494,24 @@ export default function AdminLogs() {
           </div>
         ) : (
           <div className="admin-logs-list">
-            {filteredLogs.map(log => (
-              <div key={log.id} className="admin-log-row">
+            {filteredLogs.map(log => {
+              const isCrit = log.critical || isCriticalAuditAction(log.action);
+              return (
+              <div key={log.id} className={`admin-log-row ${isCrit ? 'is-critical-row' : ''}`}>
                 <div className="log-row-top">
                   <div className="log-row-badges">
+                    {isCrit && (
+                      <span className="log-critical-pill">🚨 CRÍTICO</span>
+                    )}
                     <span className="log-module-pill">{log.module || 'SISTEMA'}</span>
                     <span className={`log-action-pill ${getActionTone(log.action)}`}>
                       {log.action || 'EVENTO'}
                     </span>
+                    {log.branchName && (
+                      <span className="log-branch-pill">
+                        <MapPin size={11} /> {log.branchName}
+                      </span>
+                    )}
                   </div>
                   <span className="log-timestamp">
                     {log.tsDate
@@ -496,9 +535,15 @@ export default function AdminLogs() {
                   <span>
                     <strong>{resolveUserName(log)}</strong>
                   </span>
+                  {log.device && (
+                    <span className="log-device-pill">
+                      <Smartphone size={11} /> {log.device}
+                    </span>
+                  )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

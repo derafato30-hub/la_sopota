@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
+import { logAuditAction } from '../utils/auditLogger';
 import './Login.css';
 
 export default function ChangePassword() {
-  const { currentUser } = useAuth();
+  const { currentUser, userName } = useAuth();
   const navigate = useNavigate();
   
   const [newPassword, setNewPassword] = useState('');
@@ -38,6 +39,14 @@ export default function ChangePassword() {
       await updateDoc(doc(db, 'users', currentUser.uid), {
         requirePasswordChange: false
       });
+
+      await logAuditAction(
+        'CAMBIO_CONTRASENA',
+        'SEGURIDAD',
+        `${userName || 'Colaborador'} actualizó su contraseña temporal a una privada`,
+        { uid: currentUser.uid, email: currentUser.email, name: userName },
+        { critical: true }
+      );
       
       toast.success('Contrasea actualizada con xito');
       navigate('/');

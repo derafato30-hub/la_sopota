@@ -4,6 +4,7 @@ import { db } from '../../firebase';
 import { toast } from 'sonner';
 import { ArrowLeftRight, Store, Building2, Plus, Minus, X, Check, Trash2, History, AlertCircle, Info, Coffee, UtensilsCrossed, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { logAuditAction } from '../../utils/auditLogger';
 import { isExtraItem } from './ExpressConfigSopas';
 
 export default function ExpressTrasladoModal({
@@ -254,6 +255,14 @@ export default function ExpressTrasladoModal({
         }
       }
 
+      await logAuditAction(
+        'TRASLADO_SOPAS',
+        'EXPRESS',
+        `Trasladó ${totalUnits} unidades desde ${activeBranch.name} hacia ${targetName}`,
+        currentUser,
+        { branchName: activeBranch.name, branchId: activeBranch.id }
+      );
+
       toast.success(`¡Traslado exitoso! Se enviaron ${totalUnits} unidades a ${targetName}.`, {
         description: 'Las existencias fueron ajustadas en tiempo real sin alterar las ventas monetarias.'
       });
@@ -330,6 +339,13 @@ export default function ExpressTrasladoModal({
 
       // 3. Eliminar documento del traslado
       await deleteDoc(doc(db, 'express_transfers', transfer.id));
+      await logAuditAction(
+        'ANULAR_TRASLADO',
+        'EXPRESS',
+        `Anuló traslado de ${transfer.totalUnits} unidades hacia ${transfer.destinationBranchName}`,
+        currentUser,
+        { critical: true, branchName: activeBranch.name, branchId: activeBranch.id }
+      );
       toast.success('Traslado anulado e inventario restaurado.');
       fetchTodayTransfers();
       if (onTransferCompleted) onTransferCompleted();

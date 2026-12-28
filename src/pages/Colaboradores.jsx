@@ -9,6 +9,7 @@ import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail } from 
 import { db, auth as primaryAuth } from '../firebase';
 
 import { useAuth } from '../context/AuthContext';
+import { logAuditAction } from '../utils/auditLogger';
 import { toast } from 'sonner';
 
 // Firebase config for secondary app
@@ -144,6 +145,14 @@ export default function Colaboradores() {
         createdAt: new Date()
       });
 
+      await logAuditAction(
+        'CREAR_COLABORADOR',
+        'COLABORADORES',
+        `Nuevo colaborador creado: ${newName} (${newRole})`,
+        currentUser,
+        { critical: true }
+      );
+
       toast.success('Usuario creado. Se requerir cambio de contrasea al ingresar.');
       setShowCreateModal(false);
       
@@ -161,7 +170,15 @@ export default function Colaboradores() {
 
   const handleToggleActive = async (uid, currentStatus) => {
     try {
+      const target = users.find(u => u.uid === uid);
       await updateDoc(doc(db, 'users', uid), { active: !currentStatus });
+      await logAuditAction(
+        currentStatus ? 'SUSPENDER_COLABORADOR' : 'REACTIVAR_COLABORADOR',
+        'COLABORADORES',
+        `${currentStatus ? 'Suspendió' : 'Reactivó'} la cuenta de ${target?.name || target?.email || uid}`,
+        currentUser,
+        { critical: true }
+      );
       toast.success(currentStatus ? 'Usuario suspendido' : 'Usuario reactivado');
       fetchUsers();
     } catch (e) {
@@ -235,6 +252,13 @@ export default function Colaboradores() {
         assignedBranchId: editBranchId || null,
         assignedBranchName: targetBranch ? targetBranch.name : null
       });
+      await logAuditAction(
+        'ACTUALIZAR_PERMISOS',
+        'COLABORADORES',
+        `Actualizó permisos/sucursal de ${showPermsModal.name || showPermsModal.email}${targetBranch ? ` (Sucursal: ${targetBranch.name})` : ''}`,
+        currentUser,
+        { critical: true }
+      );
       toast.success('Permisos y sucursal actualizados');
       setShowPermsModal(null);
       fetchUsers();

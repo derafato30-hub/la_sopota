@@ -1,5 +1,6 @@
 import { collection, doc, deleteDoc, query, where, getDocs } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { db, auth } from '../../firebase';
+import { logAuditAction } from '../../utils/auditLogger';
 import { toast } from 'sonner';
 
 /**
@@ -70,6 +71,14 @@ export async function clearBranchInventoryAndTests(activeBranch, onSessionUpdate
     if (onSessionUpdate) {
       onSessionUpdate(null);
     }
+
+    await logAuditAction(
+      'LIMPIAR_INVENTARIO_SUCURSAL',
+      'EXPRESS',
+      `Limpió inventario, ventas, gastos, traslados y cierre de hoy para ${activeBranch.name}`,
+      auth.currentUser,
+      { critical: true, branchName: activeBranch.name, branchId: activeBranch.id }
+    );
 
     toast.success(`¡Inventario y pruebas de "${activeBranch.name}" limpiados con éxito!`, {
       id: toastId,

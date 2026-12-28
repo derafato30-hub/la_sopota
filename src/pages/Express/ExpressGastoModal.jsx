@@ -4,6 +4,7 @@ import { db } from '../../firebase';
 import { toast } from 'sonner';
 import { DollarSign, Plus, Trash2, X, Store, Check, AlertCircle, Banknote, CreditCard, Receipt } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { logAuditAction } from '../../utils/auditLogger';
 
 const QUICK_EXPENSE_SUGGESTIONS = [
   { label: '❄️ Hielo', concept: 'Compra de Hielo' },
@@ -83,6 +84,13 @@ export default function ExpressGastoModal({ isOpen, onClose, activeBranch, onExp
       };
 
       await addDoc(collection(db, 'express_expenses'), payload);
+      await logAuditAction(
+        'GASTO_EXPRESS',
+        'EXPRESS',
+        `Gasto en ${activeBranch.name} por L. ${numAmount.toFixed(2)}: ${concept.trim()} (${paymentSource})`,
+        currentUser,
+        { branchName: activeBranch.name, branchId: activeBranch.id }
+      );
       toast.success(`Gasto de L. ${numAmount.toFixed(2)} registrado para ${activeBranch.name}`);
 
       // Reset form
@@ -105,6 +113,13 @@ export default function ExpressGastoModal({ isOpen, onClose, activeBranch, onExp
     if (!confirm(`¿Eliminar el gasto "${expName}" por L. ${Number(expAmount).toFixed(2)}?`)) return;
     try {
       await deleteDoc(doc(db, 'express_expenses', id));
+      await logAuditAction(
+        'ELIMINAR_GASTO_EXPRESS',
+        'EXPRESS',
+        `Eliminó gasto "${expName}" (L. ${Number(expAmount).toFixed(2)}) en ${activeBranch.name}`,
+        currentUser,
+        { critical: true, branchName: activeBranch.name, branchId: activeBranch.id }
+      );
       toast.success('Gasto eliminado');
       fetchBranchExpensesToday();
       if (onExpenseChanged) onExpenseChanged();

@@ -6,6 +6,7 @@ import { Package, Play, Plus, RefreshCw, AlertCircle, CheckCircle2, ArrowUpRight
 import ExpressTrasladoModal from './ExpressTrasladoModal';
 import { clearBranchInventoryAndTests } from './expressResetService';
 import { useAuth } from '../../context/AuthContext';
+import { logAuditAction } from '../../utils/auditLogger';
 import { isExtraItem } from './ExpressConfigSopas';
 
 export default function ExpressInventario({ activeBranch, branches = [], onSelectBranch, isAdmin = false, soups, session, onSessionUpdate }) {
@@ -80,6 +81,13 @@ export default function ExpressInventario({ activeBranch, branches = [], onSelec
       };
 
       await setDoc(doc(db, 'express_sessions', sessionId), sessionData);
+      await logAuditAction(
+        'APERTURA_EXPRESS',
+        'EXPRESS',
+        `Aperturó ${activeBranch.name} en modalidad ${isUnlimited ? 'Servicio Continuo (Sin límite)' : 'Inventario Exacto'}`,
+        currentUser,
+        { branchName: activeBranch.name, branchId: activeBranch.id }
+      );
       toast.success(
         isUnlimited
           ? `¡Día aperturado con Servicio Continuo (Sin límite de inventario) para ${activeBranch.name}!`
@@ -113,6 +121,14 @@ export default function ExpressInventario({ activeBranch, branches = [], onSelec
         [`initialStock.${restockSoup.id}`]: newInitial,
         updatedAt: serverTimestamp()
       });
+
+      await logAuditAction(
+        'REABASTECER_EXPRESS',
+        'EXPRESS',
+        `Reabasteció +${qty} unidades de ${restockSoup.name} en ${activeBranch.name}`,
+        currentUser,
+        { branchName: activeBranch.name, branchId: activeBranch.id }
+      );
 
       toast.success(`Se agregaron +${qty} unidades de ${restockSoup.name}`);
       setRestockSoup(null);

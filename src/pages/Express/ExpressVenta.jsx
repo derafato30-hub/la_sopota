@@ -4,6 +4,7 @@ import { db } from '../../firebase';
 import { toast } from 'sonner';
 import { Zap, ShoppingBag, Plus, Minus, Banknote, CreditCard, X, AlertTriangle, Coffee, UtensilsCrossed, Check, Receipt, ArrowLeftRight, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { logAuditAction } from '../../utils/auditLogger';
 import { isExtraItem } from './ExpressConfigSopas';
 import ExpressGastoModal from './ExpressGastoModal';
 import ExpressTrasladoModal from './ExpressTrasladoModal';
@@ -205,6 +206,13 @@ export default function ExpressVenta({ activeBranch, branches = [], soups, sessi
       }
 
       // Feedback de éxito y reseteo inmediato del ticket
+      await logAuditAction(
+        'VENTA_EXPRESS',
+        'EXPRESS',
+        `Venta en ${activeBranch.name} por L. ${totalAmount.toFixed(2)} (${paymentMethod}, ${totalItemsCount} ítems)`,
+        currentUser,
+        { branchName: activeBranch.name, branchId: activeBranch.id }
+      );
       toast.success(`¡Venta Confirmada! L. ${totalAmount.toFixed(2)} (${paymentMethod})`, {
         description: paymentMethod === 'EFECTIVO' && numCashReceived > totalAmount
           ? `Vuelto a entregar: L. ${changeDue.toFixed(2)}`
