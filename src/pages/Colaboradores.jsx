@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Users, Plus, Edit, Shield, Lock, Ban, CheckCircle, 
-  Trash2, Mail, Save, X
+  Trash2, Mail, Save, X, KeyRound, Copy, Loader2
 } from 'lucide-react';
 import { collection, query, getDocs, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
@@ -61,6 +61,11 @@ export default function Colaboradores() {
 
   // Edit Permissions form
   const [editPerms, setEditPerms] = useState({});
+
+  // Temp password modal state
+  const [resettingUid, setResettingUid] = useState(null);
+  const resetLockRef = useRef(false);
+  const [tempPasswordModal, setTempPasswordModal] = useState(null); // { user, tempPassword }
 
   useEffect(() => {
     fetchUsers();
@@ -173,6 +178,42 @@ export default function Colaboradores() {
     }
   };
 
+  const handleGenerateTempPassword = async (u) => {
+    if (resetLockRef.current) return;
+    if (!window.confirm(`¿Generar una contraseña temporal nueva para ${u.name || u.email}?\n\nSu contraseña actual dejará de funcionar y al iniciar sesión se le pedirá crear una nueva.`)) {
+      return;
+    }
+
+    resetLockRef.current = true;
+    setResettingUid(u.uid);
+    try {
+      const idToken = await currentUser.getIdToken();
+      const resp = await fetch('/api/reset-user-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ targetUid: u.uid })
+      });
+
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || 'No se pudo generar la contraseña temporal');
+      }
+
+      setTempPasswordModal({ user: u, tempPassword: data.tempPassword });
+      toast.success(`Contraseña temporal generada para ${u.name || u.email}`);
+      fetchUsers();
+    } catch (err) {
+      console.error(err);
+      toast.error(err.message || 'Error generando contraseña temporal');
+    } finally {
+      resetLockRef.current = false;
+      setResettingUid(null);
+    }
+  };
+
   const openPermsModal = (u) => {
     setShowPermsModal(u);
     setEditPerms(u.permissions || {});
@@ -269,11 +310,32 @@ export default function Colaboradores() {
                   
                   
                 </td>
-                <td style={{ padding: '1rem', display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
+                <td style={{ padding: '1rem', display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <button className="icon-btn" title="Editar Permisos" onClick={() => openPermsModal(u)}>
                     <Shield size={20} color="#2196F3" />
                   </button>
-                  <button className="icon-btn" title="Restablecer Clave" onClick={() => handleSendReset(u.email)}>
+                  <button
+                    className="icon-btn"
+                    title="Generar Contraseña Temporal"
+                    disabled={resettingUid === u.uid}
+                    onClick={() => handleGenerateTempPassword(u)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '0.3rem 0.6rem',
+                      borderRadius: '8px',
+                      background: 'rgba(249, 115, 22, 0.16)',
+                      border: '1px solid rgba(251, 146, 60, 0.5)',
+                      color: '#fb923c',
+                      fontSize: '0.78rem',
+                      fontWeight: 800
+                    }}
+                  >
+                    {resettingUid === u.uid ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />}
+                    <span>Clave Temporal</span>
+                  </button>
+                  <button className="icon-btn" title="Enviar correo de recuperación" onClick={() => handleSendReset(u.email)}>
                     <Mail size={20} color="#FF9800" />
                   </button>
                   <button className="icon-btn" title={u.active !== false ? "Suspender" : "Reactivar"} onClick={() => handleToggleActive(u.uid, u.active !== false)}>
@@ -396,7 +458,67 @@ export default function Colaboradores() {
         </div>
       )}
 
-      
+      {/* MODAL CONTRASEÑA TEMPORAL GENERADA */}
+      {tempPasswordModal && (
+        <div className="modal-overlay" style={{ zIndex: 9999 }}>
+          <div className="modal-content" style={{ maxWidth: '440px', textAlign: 'center', borderRadius: '22px', padding: '1.75rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="icon-btn" onClick={() => setTempPasswordModal(null)}><X size={22} /></button>
+            </div>
+
+            <div style={{
+              width: '64px', height: '64px', margin: '0 auto 1rem', borderRadius: '18px',
+              background: 'rgba(249, 115, 22, 0.2)', border: '1.5px solid rgba(251, 146, 60, 0.6)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fb923c'
+            }}>
+              <KeyRound size={32} />
+            </div>
+
+            <h2 style={{ margin: '0 0 0.4rem 0' }}>Contraseña Temporal Lista</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
+              Entrégale esta clave temporal a <strong>{tempPasswordModal.user.name || tempPasswordModal.user.email}</strong>. Al ingresar, el sistema le pedirá cambiarla obligatoriamente.
+            </p>
+
+            <div style={{
+              background: 'rgba(15, 23, 42, 0.85)', border: '1.5px solid rgba(251, 146, 60, 0.5)',
+              borderRadius: '14px', padding: '1rem', marginBottom: '1.25rem'
+            }}>
+              <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: '0.25rem' }}>
+                Usuario: {tempPasswordModal.user.email}
+              </div>
+              <div style={{ fontSize: '1.8rem', fontWeight: 900, letterSpacing: '0.06em', color: '#fb923c', userSelect: 'all' }}>
+                {tempPasswordModal.tempPassword}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                onClick={() => {
+                  navigator.clipboard.writeText(tempPasswordModal.tempPassword);
+                  toast.success('Contraseña temporal copiada al portapapeles');
+                }}
+              >
+                <Copy size={18} /> Copiar Solo Clave
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                onClick={() => {
+                  const msg = `Hola ${tempPasswordModal.user.name || ''}, tu contraseña temporal para La Sopota es: ${tempPasswordModal.tempPassword}\nCorreo: ${tempPasswordModal.user.email}\nAl iniciar sesión el sistema te pedirá crear una contraseña nueva.`;
+                  navigator.clipboard.writeText(msg);
+                  toast.success('Mensaje para WhatsApp copiado');
+                }}
+              >
+                <Copy size={18} /> Copiar Mensaje Completo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
