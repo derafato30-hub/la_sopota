@@ -1,13 +1,4 @@
 import crypto from 'crypto';
-import { FieldValue } from 'firebase-admin/firestore';
-import {
-  getAdminAuth,
-  getAdminDb,
-  getClientIp,
-  getRoleSessionPolicy,
-  isCallerAdmin
-} from '../_lib/firebaseAdmin.js';
-import { evaluateSchedulePolicy } from '../_lib/policyEngine.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -15,6 +6,16 @@ export default async function handler(req, res) {
   }
 
   try {
+    const { FieldValue } = await import('firebase-admin/firestore');
+    const {
+      getAdminAuth,
+      getAdminDb,
+      getClientIp,
+      getRoleSessionPolicy,
+      isCallerAdmin
+    } = await import('../_lib/firebaseAdmin.js');
+    const { evaluateSchedulePolicy } = await import('../_lib/policyEngine.js');
+
     const authHeader = req.headers.authorization || '';
     if (!authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ error: 'Token de autorización requerido' });
