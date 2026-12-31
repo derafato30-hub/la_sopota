@@ -8,62 +8,58 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- HELPERS DE IDENTIDAD Y ROLES (con .get() seguro para evitar errores por claves ausentes) ---
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function userDocPath() {
+    function userPath() {
       return /databases/$(database)/documents/users/$(request.auth.uid);
     }
 
-    function hasUserDoc() {
-      return isSignedIn() && exists(userDocPath());
+    function userExists() {
+      return isSignedIn() && exists(userPath());
     }
 
-    function userData() {
-      return get(userDocPath()).data;
+    function uData() {
+      return get(userPath()).data;
     }
 
     function isActiveUser() {
-      return isSignedIn() && (!hasUserDoc() || userData().get('active', true) != false);
-    }
-
-    function userPerms() {
-      return userData().get('permissions', {});
+      return isSignedIn() && (!userExists() || uData().get('active', true) != false);
     }
 
     function isAdmin() {
-      return isActiveUser() && (
+      return isSignedIn() && (
         request.auth.token.get('isAdmin', false) == true ||
-        (hasUserDoc() && (
-          userData().get('role', '') in ['ADMIN', 'SUPERADMIN', 'ADMINISTRADOR', 'OWNER', 'admin', 'superadmin'] ||
-          userPerms().get('*', false) == true ||
-          userPerms().get('SUPERUSUARIO', false) == true
+        (userExists() && uData().get('active', true) != false && (
+          uData().get('role', '') in ['ADMIN', 'SUPERADMIN', 'ADMINISTRADOR', 'OWNER', 'admin', 'superadmin'] ||
+          (uData().get('permissions', {}) is map && (
+            uData().permissions.get('*', false) == true ||
+            uData().permissions.get('SUPERUSUARIO', false) == true
+          ))
         ))
       );
     }
 
     function hasPerm(mod) {
-      return isAdmin() || (
-        isActiveUser() && hasUserDoc() && userPerms().get(mod, false) == true
-      );
+      return isSignedIn() && userExists() &&
+        uData().get('active', true) != false &&
+        uData().get('permissions', {}) is map &&
+        uData().permissions.get(mod, false) == true;
     }
 
     function isKitchenOnly() {
-      return isActiveUser() && hasUserDoc() &&
-        userData().get('role', '') == 'COCINERO' &&
-        !isAdmin() &&
-        userPerms().get('pos', false) != true &&
-        userPerms().get('finanzas', false) != true;
+      return userExists() &&
+        uData().get('role', '') == 'COCINERO' &&
+        !isAdmin();
     }
 
     function canAccessExpressBranch(branchId) {
       return isAdmin() || (
         hasPerm('express') && (
-          userData().get('assignedBranchId', null) == null ||
-          userData().get('assignedBranchId', '') == '' ||
-          userData().get('assignedBranchId', '') == branchId
+          uData().get('assignedBranchId', null) == null ||
+          uData().get('assignedBranchId', '') == '' ||
+          uData().get('assignedBranchId', '') == branchId
         )
       );
     }
@@ -85,7 +81,7 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isActiveUser() &&
         request.resource.data.user.uid == request.auth.uid;
-      allow update, delete: if false; // Inmutabilidad garantizada en servidor
+      allow update, delete: if false;
     }
 
     // --- 3. CONFIGURACIÓN GLOBAL DE SEGURIDAD ---
@@ -96,92 +92,87 @@ service cloud.firestore {
 
     // --- 4. ÓRDENES (POS + KDS COCINA) ---
     match /orders/{orderId} {
-      allow read: if isActiveUser() && (isAdmin() || hasPerm('pos') || hasPerm('cocina') || hasPerm('gastos') || hasPerm('dashboard'));
-      allow create: if isActiveUser() && (isAdmin() || hasPerm('pos'));
-      allow update: if isActiveUser() && (
-        isAdmin() ||
-        hasPerm('pos') ||
-        (hasPerm('cocina') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estadoCocina', 'items']))
+      allow read: if isAdmin() || hasPerm('pos') || hasPerm('cocina') || hasPerm('gastos') || hasPerm('dashboard');
+      allow create: if isAdmin() || hasPerm('pos');
+      allow update: if isAdmin() || hasPerm('pos') || (
+        hasPerm('cocina') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estadoCocina', 'items'])
       );
       allow delete: if isAdmin();
     }
 
     // --- 5. LA SOPOTA EXPRESS (AISLAMIENTO POR SUCURSAL) ---
     match /express_branches/{branchId} {
-      allow read: if isActiveUser() && (isAdmin() || hasPerm('express'));
+      allow read: if isAdmin() || hasPerm('express');
       allow write: if isAdmin();
     }
 
     match /express_soups/{soupId} {
-      allow read: if isActiveUser() && (isAdmin() || hasPerm('express'));
+      allow read: if isAdmin() || hasPerm('express');
       allow write: if isAdmin();
     }
 
     match /express_sessions/{sessionId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
-      allow update: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
+      allow read: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
+      allow create: if isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', ''));
+      allow update: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
       allow delete: if isAdmin();
     }
 
     match /express_sales/{saleId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
+      allow read: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
+      allow create: if isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', ''));
       allow update, delete: if isAdmin();
     }
 
     match /express_expenses/{expId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
+      allow read: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
+      allow create: if isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', ''));
       allow update, delete: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
     }
 
     match /express_transfers/{trId} {
-      allow read: if isActiveUser() && (
-        isAdmin() ||
+      allow read: if isAdmin() ||
         canAccessExpressBranch(resource.data.get('originBranchId', '')) ||
-        canAccessExpressBranch(resource.data.get('destinationBranchId', ''))
-      );
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('originBranchId', '')));
+        canAccessExpressBranch(resource.data.get('destinationBranchId', ''));
+      allow create: if isAdmin() || canAccessExpressBranch(request.resource.data.get('originBranchId', ''));
       allow update, delete: if isAdmin() || canAccessExpressBranch(resource.data.get('originBranchId', ''));
     }
 
     match /express_closures/{closureId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
-      allow create, update: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
+      allow read: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
+      allow create, update: if isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', ''));
       allow delete: if isAdmin();
     }
 
     // --- 6. FINANZAS, GASTOS, CIERRES Y FACTURAS (BLOQUEADO PARA COCINA) ---
     match /fin_accounts/{accId} {
-      allow read: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('gastos') || hasPerm('pos') || hasPerm('clientes'));
-      allow write: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('gastos') || hasPerm('pos') || hasPerm('clientes'));
+      allow read, write: if !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('gastos') || hasPerm('pos') || hasPerm('clientes'));
     }
 
     match /fin_transactions/{txId} {
-      allow read: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('dashboard'));
-      allow create: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('gastos') || hasPerm('pos') || hasPerm('clientes'));
+      allow read: if !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('dashboard'));
+      allow create: if !isKitchenOnly() && (isAdmin() || hasPerm('finanzas') || hasPerm('gastos') || hasPerm('pos') || hasPerm('clientes'));
       allow update, delete: if isAdmin() || hasPerm('finanzas');
     }
 
     match /expenses/{expId} {
-      allow read, create: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('gastos') || hasPerm('pos') || hasPerm('finanzas'));
+      allow read, create: if !isKitchenOnly() && (isAdmin() || hasPerm('gastos') || hasPerm('pos') || hasPerm('finanzas'));
       allow update, delete: if isAdmin() || hasPerm('finanzas');
     }
 
     match /dailyClosings/{closingId} {
-      allow read, create: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('gastos') || hasPerm('finanzas'));
+      allow read, create: if !isKitchenOnly() && (isAdmin() || hasPerm('gastos') || hasPerm('finanzas'));
       allow update, delete: if isAdmin();
     }
 
     match /invoices/{invId} {
-      allow read: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('facturas') || hasPerm('pos') || hasPerm('clientes'));
-      allow create, update: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas'));
+      allow read: if !isKitchenOnly() && (isAdmin() || hasPerm('facturas') || hasPerm('pos') || hasPerm('clientes'));
+      allow create, update: if !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas'));
       allow delete: if isAdmin();
     }
 
     match /receipts/{recId} {
-      allow read, create: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('clientes') || hasPerm('gastos') || hasPerm('finanzas'));
+      allow read, create: if !isKitchenOnly() && (isAdmin() || hasPerm('clientes') || hasPerm('gastos') || hasPerm('finanzas'));
       allow update, delete: if isAdmin();
     }
 
@@ -207,28 +198,27 @@ service cloud.firestore {
     }
 
     match /metadata/{metaId} {
-      allow read, write: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas') || hasPerm('clientes'));
+      allow read, write: if !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas') || hasPerm('clientes'));
     }
 
     match /clients/{clientId} {
-      allow read: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('clientes'));
-      allow create, update: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('clientes'));
+      allow read, create, update: if !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('clientes'));
       allow delete: if isAdmin();
     }
 
     match /drivers/{driverId} {
-      allow read, write: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos'));
+      allow read, write: if !isKitchenOnly() && (isAdmin() || hasPerm('pos'));
     }
 
     match /counters/{counterId} {
-      allow read, write: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas'));
+      allow read, write: if !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas'));
     }
 
     match /{clubCollection}/{docId} {
-      allow read, write: if clubCollection.matches('club.*') && isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('club'));
+      allow read, write: if clubCollection.matches('club.*') && !isKitchenOnly() && (isAdmin() || hasPerm('club'));
     }
 
-    // --- 8. SEGURIDAD AVANZADA (FASES 2-4: SESIONES, DISPOSITIVOS, HORARIOS) ---
+    // --- 8. SEGURIDAD AVANZADA (SESIONES, DISPOSITIVOS, HORARIOS) ---
     match /active_sessions/{sessionId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.get('uid', '') == request.auth.uid);
       allow write: if isAdmin();
