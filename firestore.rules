@@ -80,7 +80,8 @@ service cloud.firestore {
     match /auditLogs/{logId} {
       allow read: if isAdmin();
       allow create: if isActiveUser() &&
-        request.resource.data.user.uid == request.auth.uid;
+        request.resource.data.user.uid == request.auth.uid &&
+        request.resource.data.timestamp == request.time;
       allow update, delete: if false;
     }
 
@@ -225,8 +226,8 @@ service cloud.firestore {
     }
 
     match /authorized_devices/{deviceId} {
-      allow read: if isAdmin() || isSignedIn();
-      allow write: if isAdmin();
+      allow get: if isSignedIn();
+      allow list, write: if isAdmin();
     }
 
     match /security_schedules/{ruleId} {

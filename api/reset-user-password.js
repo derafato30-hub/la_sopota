@@ -1,40 +1,6 @@
-import admin from 'firebase-admin';
 import crypto from 'crypto';
-
-function getFirebaseAdmin() {
-  if (admin.apps.length > 0) {
-    return admin.app();
-  }
-
-  const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!rawServiceAccount) {
-    throw new Error('FIREBASE_SERVICE_ACCOUNT no está configurado en las variables de entorno.');
-  }
-
-  const serviceAccount = JSON.parse(rawServiceAccount);
-  if (serviceAccount.private_key) {
-    serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
-  }
-
-  return admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
-  });
-}
-
-function isCallerAdmin(userDocData, decodedToken) {
-  if (decodedToken?.isAdmin === true) return true;
-  const roleUpper = (userDocData?.role || '').toString().trim().toUpperCase();
-  const perms = userDocData?.permissions || {};
-
-  return (
-    roleUpper === 'ADMIN' ||
-    roleUpper === 'SUPERADMIN' ||
-    roleUpper === 'ADMINISTRADOR' ||
-    roleUpper === 'OWNER' ||
-    perms['*'] === true ||
-    perms['SUPERUSUARIO'] === true
-  );
-}
+import { FieldValue } from 'firebase-admin/firestore';
+import { getAdminAuth, getAdminDb, isCallerAdmin } from './_lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -42,19 +8,18 @@ export default async function handler(req, res) {
   }
 
   try {
-    getFirebaseAdmin();
-
     const authHeader = req.headers.authorization || '';
     if (!authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ error: 'Token de autorización requerido' });
     }
 
     const idToken = authHeader.slice(7).trim();
-    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const auth = getAdminAuth();
+    const decodedToken = await auth.verifyIdToken(idToken, true);
     const callerUid = decodedToken.uid;
     const callerEmail = decodedToken.email || '';
 
-    const db = admin.firestore();
+    const db = getAdminDb();
     const callerSnap = await db.collection('users').doc(callerUid).get();
     const callerData = callerSnap.exists ? callerSnap.data() : {};
 
@@ -70,17 +35,35 @@ export default async function handler(req, res) {
     const targetUserSnap = await db.collection('users').doc(targetUid).get();
     const targetUserData = targetUserSnap.exists ? targetUserSnap.data() : {};
 
-    const randomDigits = crypto.randomInt(1000, 10000);
-    const tempPassword = `Sopota${randomDigits}`;
+    const tempPassword = `Sopota-${crypto.randomBytes(4).toString('hex')}!`;
 
-    await admin.auth().updateUser(targetUid, {
+    await auth.updateUser(targetUid, {
       password: tempPassword
     });
+    await auth.revokeRefreshTokens(targetUid);
+
+    const sesSnap = await db
+      .collection('active_sessions')
+      .where('uid', '==', targetUid)
+      .where('status', '==', 'ACTIVE')
+      .get();
+    if (!sesSnap.empty) {
+      const batch = db.batch();
+      sesSnap.forEach((d) =>
+        batch.update(d.ref, {
+          status: 'REVOKED',
+          revokedAt: FieldValue.serverTimestamp(),
+          revokedBy: callerData?.name || callerEmail || callerUid,
+          revokedReason: 'PASSWORD_RESET_BY_ADMIN'
+        })
+      );
+      await batch.commit();
+    }
 
     await db.collection('users').doc(targetUid).set(
       {
         requirePasswordChange: true,
-        tempPasswordSetAt: admin.firestore.FieldValue.serverTimestamp(),
+        tempPasswordSetAt: FieldValue.serverTimestamp(),
         tempPasswordSetBy: callerEmail || callerUid
       },
       { merge: true }
@@ -89,13 +72,14 @@ export default async function handler(req, res) {
     await db.collection('auditLogs').add({
       action: 'RESET_PASSWORD_TEMP',
       module: 'COLABORADORES',
-      details: `Se generó contraseña temporal para ${targetUserData?.name || targetUserData?.email || targetUid}`,
+      details: `Se generó contraseña temporal y se revocaron sesiones activas para ${targetUserData?.name || targetUserData?.email || targetUid}`,
+      critical: true,
       user: {
         uid: callerUid,
         email: callerEmail,
         name: callerData?.name || callerEmail
       },
-      timestamp: admin.firestore.FieldValue.serverTimestamp()
+      timestamp: FieldValue.serverTimestamp()
     });
 
     return res.status(200).json({

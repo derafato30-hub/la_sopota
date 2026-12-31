@@ -85,7 +85,7 @@ function App() {
             <Route path="club" element={<ProtectedRoute moduleName="club"><ClubCadetes /></ProtectedRoute>} />
             <Route path="admin-logs" element={<ProtectedRoute moduleName="admin_logs"><AdminLogs /></ProtectedRoute>} />
             <Route path="gestion-tecnica" element={<ProtectedRoute moduleName="gestion_tecnica"><GestionTecnica /></ProtectedRoute>} />
-            <Route path="migrar-db" element={<MigrateDB />} />
+            <Route path="migrar-db" element={<ProtectedRoute moduleName="gestion_tecnica"><MigrateDB /></ProtectedRoute>} />
           </Route>
           
           <Route path="*" element={<Navigate to="/" replace />} />

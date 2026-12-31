@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { getAdminAuth } from './_lib/firebaseAdmin.js';
+import { getAdminAuth, getAdminDb, isCallerAdmin } from './_lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -12,7 +12,16 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Token de autorización requerido' });
     }
     const idToken = authHeader.slice(7).trim();
-    await getAdminAuth().verifyIdToken(idToken);
+    const decoded = await getAdminAuth().verifyIdToken(idToken, true);
+    const callerSnap = await getAdminDb().collection('users').doc(decoded.uid).get();
+    const callerData = callerSnap.exists ? callerSnap.data() : null;
+    if (!callerSnap.exists || callerData?.active === false) {
+      return res.status(403).json({ error: 'Cuenta inactiva o sin perfil autorizado.' });
+    }
+    const roleUpper = (callerData?.role || '').toString().trim().toUpperCase();
+    if (roleUpper === 'COCINERO' && !isCallerAdmin(callerData, decoded)) {
+      return res.status(403).json({ error: 'Acceso denegado por Principio de Menor Privilegio.' });
+    }
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
