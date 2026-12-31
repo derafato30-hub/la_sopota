@@ -355,27 +355,29 @@ export default function Colaboradores({ embedded = false }) {
                   <button className="icon-btn" title="Editar Permisos" onClick={() => openPermsModal(u)}>
                     <Shield size={20} color="#2196F3" />
                   </button>
-                  <button
-                    className="icon-btn"
-                    title="Generar Contraseña Temporal"
-                    disabled={resettingUid === u.uid}
-                    onClick={() => handleGenerateTempPassword(u)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '0.3rem 0.6rem',
-                      borderRadius: '8px',
-                      background: 'rgba(249, 115, 22, 0.16)',
-                      border: '1px solid rgba(251, 146, 60, 0.5)',
-                      color: '#fb923c',
-                      fontSize: '0.78rem',
-                      fontWeight: 800
-                    }}
-                  >
-                    {resettingUid === u.uid ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />}
-                    <span>Clave Temporal</span>
-                  </button>
+                  {u.uid !== currentUser?.uid && (
+                    <button
+                      className="icon-btn"
+                      title="Generar Contraseña Temporal"
+                      disabled={resettingUid === u.uid}
+                      onClick={() => handleGenerateTempPassword(u)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '0.3rem 0.6rem',
+                        borderRadius: '8px',
+                        background: 'rgba(249, 115, 22, 0.16)',
+                        border: '1px solid rgba(251, 146, 60, 0.5)',
+                        color: '#fb923c',
+                        fontSize: '0.78rem',
+                        fontWeight: 800
+                      }}
+                    >
+                      {resettingUid === u.uid ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />}
+                      <span>Clave Temporal</span>
+                    </button>
+                  )}
                   <button className="icon-btn" title="Enviar correo de recuperación" onClick={() => handleSendReset(u.email)}>
                     <Mail size={20} color="#FF9800" />
                   </button>

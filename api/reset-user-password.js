@@ -31,6 +31,9 @@ export default async function handler(req, res) {
     if (!targetUid || typeof targetUid !== 'string') {
       return res.status(400).json({ error: 'UID de usuario objetivo inválido.' });
     }
+    if (targetUid === callerUid) {
+      return res.status(400).json({ error: 'No puedes generar una clave temporal para tu propia cuenta activa.' });
+    }
 
     const targetUserSnap = await db.collection('users').doc(targetUid).get();
     const targetUserData = targetUserSnap.exists ? targetUserSnap.data() : {};
