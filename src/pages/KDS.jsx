@@ -9,13 +9,34 @@ import { ChefHat, CheckCircle, Clock, Utensils, ShoppingBag, Flame, PlusCircle, 
 import './KDS.css';
 
 export default function KDS() {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin, deviceId } = useAuth();
   const [orders, setOrders] = useState([]);
   const [pingedOrders, setPingedOrders] = useState({});
   const lastPingedTimestamps = useRef({});
   const isInitialSnapshot = useRef(true);
 
   const [currentTime, setCurrentTime] = useState(new Date());
+
+  // Hardening disuasorio para estaciones dedicadas de Cocina (no bloquea a Admins)
+  useEffect(() => {
+    if (isAdmin) return;
+    const blockContext = (e) => e.preventDefault();
+    const blockKeys = (e) => {
+      if (
+        e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) ||
+        (e.ctrlKey && e.key.toUpperCase() === 'U')
+      ) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('contextmenu', blockContext);
+    window.addEventListener('keydown', blockKeys);
+    return () => {
+      window.removeEventListener('contextmenu', blockContext);
+      window.removeEventListener('keydown', blockKeys);
+    };
+  }, [isAdmin]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);

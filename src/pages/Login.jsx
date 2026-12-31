@@ -26,6 +26,10 @@ export default function Login() {
       setError('Esta cuenta ha sido suspendida por el administrador.');
     } else if (params.get('reason') === 'inactivity') {
       setError('Tu sesión se cerró automáticamente por inactividad para proteger tu cuenta.');
+    } else if (params.get('reason') === 'revoked') {
+      setError('Tu sesión fue cerrada remotamente por un administrador.');
+    } else if (params.get('reason') === 'blocked') {
+      setError('Este dispositivo o cuenta se encuentra bloqueado por seguridad.');
     }
   }, [location]);
 

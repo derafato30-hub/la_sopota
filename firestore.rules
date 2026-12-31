@@ -1,14 +1,14 @@
 rules_version = '2';
 
 // ============================================================================
-// LA SOPOTA — REGLAS DE SEGURIDAD DE FIRESTORE (FASE 1 - ZERO TRUST / PoLP)
+// LA SOPOTA — REGLAS DE SEGURIDAD DE FIRESTORE (ZERO TRUST / PoLP)
 // Publicar en: Firebase Console -> Firestore Database -> Rules
 // ============================================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- HELPERS DE IDENTIDAD Y ROLES ---
+    // --- HELPERS DE IDENTIDAD Y ROLES (con .get() seguro para evitar errores por claves ausentes) ---
     function isSignedIn() {
       return request.auth != null;
     }
@@ -26,41 +26,44 @@ service cloud.firestore {
     }
 
     function isActiveUser() {
-      return isSignedIn() && (!hasUserDoc() || userData().active != false);
+      return isSignedIn() && (!hasUserDoc() || userData().get('active', true) != false);
+    }
+
+    function userPerms() {
+      return userData().get('permissions', {});
     }
 
     function isAdmin() {
       return isActiveUser() && (
-        request.auth.token.isAdmin == true ||
+        request.auth.token.get('isAdmin', false) == true ||
         (hasUserDoc() && (
-          userData().role in ['ADMIN', 'SUPERADMIN', 'ADMINISTRADOR', 'OWNER', 'admin'] ||
-          userData().permissions['*'] == true ||
-          userData().permissions['SUPERUSUARIO'] == true
+          userData().get('role', '') in ['ADMIN', 'SUPERADMIN', 'ADMINISTRADOR', 'OWNER', 'admin', 'superadmin'] ||
+          userPerms().get('*', false) == true ||
+          userPerms().get('SUPERUSUARIO', false) == true
         ))
       );
     }
 
     function hasPerm(mod) {
       return isAdmin() || (
-        isActiveUser() && hasUserDoc() && userData().permissions[mod] == true
+        isActiveUser() && hasUserDoc() && userPerms().get(mod, false) == true
       );
     }
 
     function isKitchenOnly() {
       return isActiveUser() && hasUserDoc() &&
-        userData().role == 'COCINERO' &&
+        userData().get('role', '') == 'COCINERO' &&
         !isAdmin() &&
-        !hasPerm('pos') &&
-        !hasPerm('finanzas');
+        userPerms().get('pos', false) != true &&
+        userPerms().get('finanzas', false) != true;
     }
 
     function canAccessExpressBranch(branchId) {
       return isAdmin() || (
         hasPerm('express') && (
-          !('assignedBranchId' in userData()) ||
-          userData().assignedBranchId == null ||
-          userData().assignedBranchId == '' ||
-          userData().assignedBranchId == branchId
+          userData().get('assignedBranchId', null) == null ||
+          userData().get('assignedBranchId', '') == '' ||
+          userData().get('assignedBranchId', '') == branchId
         )
       );
     }
@@ -92,7 +95,6 @@ service cloud.firestore {
     }
 
     // --- 4. ÓRDENES (POS + KDS COCINA) ---
-    // PoLP: Cocina solo lee órdenes y actualiza estadoCocina / checkmarks de items
     match /orders/{orderId} {
       allow read: if isActiveUser() && (isAdmin() || hasPerm('pos') || hasPerm('cocina') || hasPerm('gastos') || hasPerm('dashboard'));
       allow create: if isActiveUser() && (isAdmin() || hasPerm('pos'));
@@ -116,37 +118,37 @@ service cloud.firestore {
     }
 
     match /express_sessions/{sessionId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.branchId));
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.branchId));
-      allow update: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.branchId));
+      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
+      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
+      allow update: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
       allow delete: if isAdmin();
     }
 
     match /express_sales/{saleId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.branchId));
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.branchId));
+      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
+      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
       allow update, delete: if isAdmin();
     }
 
     match /express_expenses/{expId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.branchId));
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.branchId));
-      allow update, delete: if isAdmin() || canAccessExpressBranch(resource.data.branchId);
+      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
+      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
+      allow update, delete: if isAdmin() || canAccessExpressBranch(resource.data.get('branchId', ''));
     }
 
     match /express_transfers/{trId} {
       allow read: if isActiveUser() && (
         isAdmin() ||
-        canAccessExpressBranch(resource.data.originBranchId) ||
-        canAccessExpressBranch(resource.data.destinationBranchId)
+        canAccessExpressBranch(resource.data.get('originBranchId', '')) ||
+        canAccessExpressBranch(resource.data.get('destinationBranchId', ''))
       );
-      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.originBranchId));
-      allow update, delete: if isAdmin() || canAccessExpressBranch(resource.data.originBranchId);
+      allow create: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('originBranchId', '')));
+      allow update, delete: if isAdmin() || canAccessExpressBranch(resource.data.get('originBranchId', ''));
     }
 
     match /express_closures/{closureId} {
-      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.branchId));
-      allow create, update: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.branchId));
+      allow read: if isActiveUser() && (isAdmin() || canAccessExpressBranch(resource.data.get('branchId', '')));
+      allow create, update: if isActiveUser() && (isAdmin() || canAccessExpressBranch(request.resource.data.get('branchId', '')));
       allow delete: if isAdmin();
     }
 
@@ -214,7 +216,7 @@ service cloud.firestore {
 
     // --- 8. SEGURIDAD AVANZADA (FASES 2-4: SESIONES, DISPOSITIVOS, HORARIOS) ---
     match /active_sessions/{sessionId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || (isSignedIn() && resource.data.get('uid', '') == request.auth.uid);
       allow write: if isAdmin();
     }
 

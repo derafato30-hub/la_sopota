@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, purgeSensitiveClientStorage } from '../context/AuthContext';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
 import { logAuditAction, getDeviceSummary } from '../utils/auditLogger';
@@ -43,6 +43,7 @@ export default function Layout() {
         );
       }
       await signOut(auth);
+      purgeSensitiveClientStorage();
       navigate('/login');
     } catch (error) {
       console.error("Error al cerrar sesión", error);
