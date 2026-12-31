@@ -24,9 +24,10 @@ const DAYS = [
 ];
 
 export default function GestionTecnica() {
-  const { currentUser, userName, isAdmin, sessionId: mySessionId } = useAuth();
+  const { currentUser, userName, isAdmin, sessionId: mySessionId, sessionError, retryRegisterSession } = useAuth();
 
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [fsError, setFsError] = useState(null);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -91,18 +92,30 @@ export default function GestionTecnica() {
     const unsubSes = onSnapshot(
       query(collection(db, 'active_sessions'), where('status', '==', 'ACTIVE')),
       (snap) => {
+        setFsError(null);
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         list.sort((a, b) => (b.lastHeartbeatAt?.toMillis?.() || 0) - (a.lastHeartbeatAt?.toMillis?.() || 0));
         setSessions(list);
+      },
+      (err) => {
+        console.error('Error leyendo active_sessions:', err);
+        setFsError(`Firestore active_sessions: ${err.message}`);
       }
     );
 
-    const unsubDev = onSnapshot(collection(db, 'authorized_devices'), (snap) => {
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const orderMap = { PENDING: 0, BLOCKED: 1, APPROVED: 2, REGISTERED: 3 };
-      list.sort((a, b) => (orderMap[a.status] ?? 9) - (orderMap[b.status] ?? 9));
-      setDevices(list);
-    });
+    const unsubDev = onSnapshot(
+      collection(db, 'authorized_devices'),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const orderMap = { PENDING: 0, BLOCKED: 1, APPROVED: 2, REGISTERED: 3 };
+        list.sort((a, b) => (orderMap[a.status] ?? 9) - (orderMap[b.status] ?? 9));
+        setDevices(list);
+      },
+      (err) => {
+        console.error('Error leyendo authorized_devices:', err);
+        setFsError(prev => prev || `Firestore authorized_devices: ${err.message}`);
+      }
+    );
 
     const unsubSched = onSnapshot(collection(db, 'security_schedules'), (snap) => {
       setSchedules(snap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -417,6 +430,44 @@ export default function GestionTecnica() {
       {/* TAB 1: SESIONES ACTIVAS */}
       {activeTab === 'SESSIONS' && (
         <div className="gt-panel">
+          {(fsError || sessionError || !mySessionId) && (
+            <div
+              style={{
+                marginBottom: '1rem',
+                padding: '0.9rem 1rem',
+                borderRadius: '14px',
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.4)',
+                color: '#fde68a',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                flexWrap: 'wrap'
+              }}
+            >
+              <div style={{ fontSize: '0.88rem', lineHeight: 1.45 }}>
+                {fsError && <div><strong>⚠️ Permisos Firestore:</strong> {fsError}</div>}
+                {sessionError && <div><strong>⚠️ Backend /api/session/start:</strong> {sessionError}</div>}
+                {!fsError && !sessionError && !mySessionId && (
+                  <div><strong>ℹ️ Tu sesión actual aún no está registrada</strong> en <code>active_sessions</code> (posiblemente abriste la pestaña antes del despliegue o falta <code>FIREBASE_SERVICE_ACCOUNT</code> en Vercel).</div>
+                )}
+              </div>
+              {!mySessionId && (
+                <button
+                  type="button"
+                  className="gt-btn btn-ok"
+                  onClick={async () => {
+                    await retryRegisterSession();
+                    toast.info('Verificando registro de sesión...');
+                  }}
+                >
+                  <RefreshCw size={14} /> Registrar mi sesión ahora
+                </button>
+              )}
+            </div>
+          )}
+
           {sessions.length === 0 ? (
             <div className="gt-empty">No hay sesiones activas registradas en este momento.</div>
           ) : (

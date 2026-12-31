@@ -43,6 +43,7 @@ export function AuthProvider({ children }) {
   });
   const [deviceStatus, setDeviceStatus] = useState('APPROVED'); // 'APPROVED' | 'PENDING' | 'BLOCKED'
   const [sessionPolicy, setSessionPolicy] = useState(null);
+  const [sessionError, setSessionError] = useState(null);
 
   // Configuración de tiempo de inactividad (en minutos; 0 = desactivado)
   const [inactivityMinutes, setInactivityMinutes] = useState(DEFAULT_INACTIVITY_MINUTES);
@@ -101,8 +102,9 @@ export function AuthProvider({ children }) {
         })
       });
 
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
+        setSessionError(data.error || `Error HTTP ${resp.status} en /api/session/start`);
         if (data.code === 'OUTSIDE_SCHEDULE') {
           await handleForcedSignOut('schedule');
           return;
@@ -118,6 +120,7 @@ export function AuthProvider({ children }) {
         return;
       }
 
+      setSessionError(null);
       if (data.policy) setSessionPolicy(data.policy);
       if (data.deviceStatus) setDeviceStatus(data.deviceStatus);
       if (data.sessionId) {
@@ -126,6 +129,7 @@ export function AuthProvider({ children }) {
       }
     } catch (err) {
       console.warn('Error registrando sesión segura:', err);
+      setSessionError(err?.message || 'Error conectando con /api/session/start');
     }
   }, [deviceId, handleForcedSignOut]);
 
@@ -443,6 +447,8 @@ export function AuthProvider({ children }) {
     deviceId,
     deviceStatus,
     sessionId,
+    sessionError,
+    retryRegisterSession: () => currentUser && registerSecureSession(currentUser),
     hasPermission
   };
 
