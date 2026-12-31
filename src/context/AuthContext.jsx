@@ -102,9 +102,12 @@ export function AuthProvider({ children }) {
         })
       });
 
-      const data = await resp.json().catch(() => ({}));
+      const rawText = await resp.text();
+      let data = {};
+      try { data = rawText ? JSON.parse(rawText) : {}; } catch {}
       if (!resp.ok) {
-        setSessionError(data.error || `Error HTTP ${resp.status} en /api/session/start`);
+        const detail = data.error || (rawText ? rawText.replace(/<[^>]*>/g, ' ').trim().slice(0, 220) : '');
+        setSessionError(detail || `Error HTTP ${resp.status} en /api/session/start`);
         if (data.code === 'OUTSIDE_SCHEDULE') {
           await handleForcedSignOut('schedule');
           return;
