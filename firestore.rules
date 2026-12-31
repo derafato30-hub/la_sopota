@@ -191,9 +191,23 @@ service cloud.firestore {
       allow write: if isAdmin() || hasPerm('menu');
     }
 
+    match /menuItems/{itemId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin() || hasPerm('menu') || hasPerm('pos');
+    }
+
     match /dailyMenu/{docId} {
       allow read: if isActiveUser();
       allow write: if isAdmin() || hasPerm('menu_dia');
+    }
+
+    match /dailyMenus/{docId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin() || hasPerm('menu_dia');
+    }
+
+    match /metadata/{metaId} {
+      allow read, write: if isActiveUser() && !isKitchenOnly() && (isAdmin() || hasPerm('pos') || hasPerm('facturas') || hasPerm('clientes'));
     }
 
     match /clients/{clientId} {
