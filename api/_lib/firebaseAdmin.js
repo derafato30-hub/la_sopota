@@ -2,6 +2,36 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
+function parseServiceAccount(raw) {
+  let cleaned = String(raw || '').trim();
+  if (
+    (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+    (cleaned.startsWith('"') && cleaned.endsWith('"') && !cleaned.startsWith('{"'))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  const attempts = [
+    () => JSON.parse(cleaned),
+    () => JSON.parse(cleaned.replace(/\r?\n/g, '\\n')),
+    () => JSON.parse(Buffer.from(cleaned, 'base64').toString('utf8'))
+  ];
+
+  for (const attempt of attempts) {
+    try {
+      const parsed = attempt();
+      if (parsed && typeof parsed === 'object' && parsed.private_key && parsed.client_email) {
+        parsed.private_key = String(parsed.private_key).replace(/\\n/g, '\n');
+        return parsed;
+      }
+    } catch {}
+  }
+
+  throw new Error(
+    'FIREBASE_SERVICE_ACCOUNT en Vercel no es un JSON completo válido (revisa que hayas pegado todo el archivo .json desde "{" hasta "}", sin recortarlo).'
+  );
+}
+
 export function getAdminApp() {
   if (getApps().length > 0) {
     return getApps()[0];
@@ -10,10 +40,7 @@ export function getAdminApp() {
   if (!raw) {
     throw new Error('FIREBASE_SERVICE_ACCOUNT no está configurado en Vercel.');
   }
-  const sa = JSON.parse(raw);
-  if (sa.private_key) {
-    sa.private_key = sa.private_key.replace(/\\n/g, '\n');
-  }
+  const sa = parseServiceAccount(raw);
   return initializeApp({ credential: cert(sa) });
 }
 

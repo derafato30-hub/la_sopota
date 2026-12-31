@@ -1,21 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-
-function getFirebaseAdminApp() {
-  if (getApps().length > 0) {
-    return getApps()[0];
-  }
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!raw) {
-    throw new Error('FIREBASE_SERVICE_ACCOUNT no está configurado en el servidor.');
-  }
-  const sa = JSON.parse(raw);
-  if (sa.private_key) {
-    sa.private_key = sa.private_key.replace(/\\n/g, '\n');
-  }
-  return initializeApp({ credential: cert(sa) });
-}
+import { getAdminAuth } from './_lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -23,14 +7,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    getFirebaseAdminApp();
-
     const authHeader = req.headers.authorization || '';
     if (!authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ error: 'Token de autorización requerido' });
     }
     const idToken = authHeader.slice(7).trim();
-    await getAuth().verifyIdToken(idToken);
+    await getAdminAuth().verifyIdToken(idToken);
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
