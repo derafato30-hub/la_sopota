@@ -18,6 +18,7 @@ import ClubCadetes from './pages/ClubCadetes/ClubCadetes';
 import Express from './pages/Express/Express';
 import MigrateDB from './pages/MigrateDB';
 import AdminLogs from './pages/AdminLogs';
+import GestionTecnica from './pages/GestionTecnica';
 
 // Componente para proteger rutas (Requiere Login y Permisos)
 function ProtectedRoute({ children, moduleName }) {
@@ -83,6 +84,7 @@ function App() {
             <Route path="colaboradores" element={<ProtectedRoute moduleName="colaboradores"><Colaboradores /></ProtectedRoute>} />
             <Route path="club" element={<ProtectedRoute moduleName="club"><ClubCadetes /></ProtectedRoute>} />
             <Route path="admin-logs" element={<ProtectedRoute moduleName="admin_logs"><AdminLogs /></ProtectedRoute>} />
+            <Route path="gestion-tecnica" element={<ProtectedRoute moduleName="gestion_tecnica"><GestionTecnica /></ProtectedRoute>} />
             <Route path="migrar-db" element={<MigrateDB />} />
           </Route>
           

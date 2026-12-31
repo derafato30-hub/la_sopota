@@ -1,5 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { getAdminAuth, getAdminDb, getClientIp } from '../_lib/firebaseAdmin.js';
+import { getAdminAuth, getAdminDb, getClientIp, isCallerAdmin } from '../_lib/firebaseAdmin.js';
+import { evaluateSchedulePolicy } from '../_lib/policyEngine.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -65,6 +66,18 @@ export default async function handler(req, res) {
           return res.status(403).json({ error: 'Dispositivo desautorizado.', revoked: true, reason: 'DEVICE_UNAUTHORIZED' });
         }
       }
+    }
+
+    const uData = userSnap.data();
+    const sched = await evaluateSchedulePolicy({
+      uid,
+      role: ses.role || uData.role,
+      branchId: ses.branchId || uData.assignedBranchId || null,
+      isAdmin: isCallerAdmin(uData, decoded)
+    });
+    if (!sched.allowed && sched.enforceAutoLogout) {
+      await sesRef.update({ status: 'REVOKED', revokedReason: 'OUTSIDE_SCHEDULE' });
+      return res.status(403).json({ error: `Fuera de horario: ${sched.reason}`, revoked: true, reason: 'OUTSIDE_SCHEDULE' });
     }
 
     const updates = {

@@ -259,6 +259,23 @@ export default function Colaboradores() {
         currentUser,
         { critical: true }
       );
+      try {
+        const idToken = await currentUser.getIdToken();
+        const roleUpper = (showPermsModal.role || '').toUpperCase();
+        await fetch('/api/security/manage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+          body: JSON.stringify({
+            action: 'SYNC_USER_CLAIMS',
+            payload: {
+              targetUid: showPermsModal.uid,
+              role: roleUpper || 'CAJERO',
+              isAdmin: roleUpper === 'ADMIN' || editPerms['*'] === true || editPerms['SUPERUSUARIO'] === true,
+              branchId: editBranchId || null
+            }
+          })
+        });
+      } catch {}
       toast.success('Permisos y sucursal actualizados');
       setShowPermsModal(null);
       fetchUsers();

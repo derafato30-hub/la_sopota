@@ -103,6 +103,10 @@ export function AuthProvider({ children }) {
 
       const data = await resp.json();
       if (!resp.ok) {
+        if (data.code === 'OUTSIDE_SCHEDULE') {
+          await handleForcedSignOut('schedule');
+          return;
+        }
         if (data.code === 'DEVICE_BLOCKED') {
           await handleForcedSignOut('blocked');
           return;

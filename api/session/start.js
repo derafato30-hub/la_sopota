@@ -7,6 +7,7 @@ import {
   getRoleSessionPolicy,
   isCallerAdmin
 } from '../_lib/firebaseAdmin.js';
+import { evaluateSchedulePolicy } from '../_lib/policyEngine.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -65,6 +66,29 @@ export default async function handler(req, res) {
           code: 'ENTITY_BLOCKED'
         });
       }
+    }
+
+    // 2.5 Evaluar horario permitido en servidor (America/Tegucigalpa)
+    const sched = await evaluateSchedulePolicy({
+      uid,
+      role: roleUpper,
+      branchId: userData.assignedBranchId || null,
+      isAdmin: adminFlag
+    });
+    if (!sched.allowed) {
+      await db.collection('auditLogs').add({
+        action: 'FUERA_DE_HORARIO',
+        module: 'SEGURIDAD',
+        details: `Acceso denegado fuera de horario para ${userName}: ${sched.reason}`,
+        critical: true,
+        device: deviceLabel || deviceId,
+        user: { uid, name: userName, email: decoded.email || '' },
+        timestamp: FieldValue.serverTimestamp()
+      });
+      return res.status(403).json({
+        error: `Acceso fuera de horario autorizado (${sched.reason}).`,
+        code: 'OUTSIDE_SCHEDULE'
+      });
     }
 
     // 3. Política de sesión por rol + posible override en app_config/security

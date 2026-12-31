@@ -30,6 +30,8 @@ export default function Login() {
       setError('Tu sesión fue cerrada remotamente por un administrador.');
     } else if (params.get('reason') === 'blocked') {
       setError('Este dispositivo o cuenta se encuentra bloqueado por seguridad.');
+    } else if (params.get('reason') === 'schedule') {
+      setError('Acceso denegado: fuera del horario autorizado para tu rol o sucursal.');
     }
   }, [location]);
 
