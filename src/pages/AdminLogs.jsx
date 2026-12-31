@@ -11,9 +11,9 @@ import {
 } from 'lucide-react';
 import './AdminLogs.css';
 
-export default function AdminLogs() {
+export default function AdminLogs({ embedded = false, unlockedByParent = false }) {
   const { currentUser, userName, isAdmin, inactivityMinutes } = useAuth();
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [isUnlocked, setIsUnlocked] = useState(Boolean(unlockedByParent));
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -336,7 +336,7 @@ export default function AdminLogs() {
   }
 
   return (
-    <div className="admin-logs-container">
+    <div className={embedded ? 'admin-logs-container is-embedded' : 'admin-logs-container'} style={embedded ? { padding: 0, maxWidth: '100%' } : undefined}>
       {/* HEADER */}
       <div className="admin-logs-header">
         <div className="admin-logs-title-wrap">

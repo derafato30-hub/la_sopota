@@ -166,7 +166,7 @@ export default function Layout() {
             </Link>
           )}
 
-          {hasPermission("colaboradores") && (
+          {!isAdmin && hasPermission("colaboradores") && (
             <Link to="/colaboradores" className={`nav-item ${location.pathname === '/colaboradores' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
               <UserCog size={20} />
               <span>Colaboradores</span>
@@ -174,22 +174,13 @@ export default function Layout() {
           )}
 
           {isAdmin && (
-            <>
-              <Link to="/gestion-tecnica" className={`nav-item ${location.pathname === '/gestion-tecnica' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
-                <Shield size={20} color="#38bdf8" />
-                <span style={{display: 'flex', flexDirection: 'column'}}>
-                  <span>Gestión Técnica</span>
-                  <span style={{fontSize: '0.7rem', color: '#38bdf8', fontWeight: 'bold'}}>🛡️ Seguridad y Sesiones</span>
-                </span>
-              </Link>
-              <Link to="/admin-logs" className={`nav-item ${location.pathname === '/admin-logs' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
-                <Lock size={20} color="#fb923c" />
-                <span style={{display: 'flex', flexDirection: 'column'}}>
-                  <span>Bitácora (Logs)</span>
-                <span style={{fontSize: '0.7rem', color: '#fb923c', fontWeight: 'bold'}}>🔐 Solo Admin</span>
+            <Link to="/gestion-tecnica" className={`nav-item ${location.pathname === '/gestion-tecnica' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
+              <Shield size={20} color="#38bdf8" />
+              <span style={{display: 'flex', flexDirection: 'column'}}>
+                <span>Gestión Técnica</span>
+                <span style={{fontSize: '0.7rem', color: '#38bdf8', fontWeight: 'bold'}}>🛡️ Seguridad, Usuarios y Logs</span>
               </span>
             </Link>
-            </>
           )}
         </nav>
 

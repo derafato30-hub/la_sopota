@@ -37,7 +37,7 @@ const MODULES = [
   { id: 'colaboradores', name: 'Administrar Colaboradores' }
 ];
 
-export default function Colaboradores() {
+export default function Colaboradores({ embedded = false }) {
   const { currentUser } = useAuth();
   
 
@@ -285,7 +285,7 @@ export default function Colaboradores() {
   };
 
   return (
-    <div style={{ padding: '2rem' }}>
+    <div style={{ padding: embedded ? '0.25rem' : '2rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
           <h1 style={{ fontSize: '2rem', margin: 0, color: 'var(--text-color)' }}>Colaboradores</h1>

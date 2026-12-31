@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef } from 'react';
-import { collection, query, where, orderBy, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, getDocs } from 'firebase/firestore';
+import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { logAuditAction } from '../utils/auditLogger';
 import { toast } from 'sonner';
 import {
   Shield, Monitor, Smartphone, Clock, Ban, CheckCircle2, XCircle,
-  Power, RefreshCw, Loader2, Server, Lock, Plus, Trash2, Edit3, Users
+  Power, RefreshCw, Loader2, Server, Lock, Unlock, Eye, EyeOff, Plus, Trash2, Edit3, Users, FileText
 } from 'lucide-react';
+import Colaboradores from './Colaboradores';
+import AdminLogs from './AdminLogs';
 import './GestionTecnica.css';
 
 const DAYS = [
@@ -21,10 +24,15 @@ const DAYS = [
 ];
 
 export default function GestionTecnica() {
-  const { currentUser, isAdmin, sessionId: mySessionId } = useAuth();
-  const navigate = useNavigate();
+  const { currentUser, userName, isAdmin, sessionId: mySessionId } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('SESSIONS'); // 'SESSIONS' | 'DEVICES' | 'SCHEDULES' | 'GPO'
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const verifyLockRef = useRef(false);
+
+  const [activeTab, setActiveTab] = useState('SESSIONS'); // 'SESSIONS' | 'DEVICES' | 'USERS' | 'LOGS' | 'SCHEDULES' | 'GPO'
   const [sessions, setSessions] = useState([]);
   const [devices, setDevices] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -43,8 +51,42 @@ export default function GestionTecnica() {
   const [schedDays, setSchedDays] = useState([0, 1, 2, 3, 4, 5, 6]);
   const [schedAutoLogout, setSchedAutoLogout] = useState(true);
 
+  const handleUnlock = async (e) => {
+    e.preventDefault();
+    if (verifyLockRef.current) return;
+    if (!password) {
+      toast.error('Ingresa tu contraseña de administrador');
+      return;
+    }
+    if (!currentUser?.email) {
+      toast.error('No hay una sesión de usuario válida');
+      return;
+    }
+    verifyLockRef.current = true;
+    setVerifying(true);
+    try {
+      const credential = EmailAuthProvider.credential(currentUser.email, password);
+      await reauthenticateWithCredential(currentUser, credential);
+      setIsUnlocked(true);
+      setPassword('');
+      logAuditAction(
+        'ACCESO_GESTION_TECNICA',
+        'SEGURIDAD',
+        'Desbloqueo autorizado del módulo Gestión Técnica y Seguridad',
+        { uid: currentUser.uid, email: currentUser.email, name: userName }
+      ).catch(() => {});
+      toast.success('Acceso autorizado a Gestión Técnica');
+    } catch (err) {
+      console.error('Error verificando contraseña:', err);
+      toast.error('Contraseña incorrecta. Acceso denegado.');
+    } finally {
+      verifyLockRef.current = false;
+      setVerifying(false);
+    }
+  };
+
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || !isUnlocked) return;
 
     const unsubSes = onSnapshot(
       query(collection(db, 'active_sessions'), where('status', '==', 'ACTIVE')),
@@ -84,7 +126,7 @@ export default function GestionTecnica() {
       unsubSched();
       unsubBlocks();
     };
-  }, [isAdmin]);
+  }, [isAdmin, isUnlocked]);
 
   const callApi = async (url, body, lockKey) => {
     if (lockRef.current) return null;
@@ -234,6 +276,56 @@ export default function GestionTecnica() {
     );
   }
 
+  if (!isUnlocked) {
+    return (
+      <div className="admin-logs-lock-screen">
+        <div className="admin-logs-lock-card">
+          <div className="admin-logs-lock-icon">
+            <Lock size={34} />
+          </div>
+          <h2>Gestión Técnica y Seguridad</h2>
+          <p className="admin-logs-lock-subtitle">
+            Por seguridad, ingresa tu contraseña de administrador (<strong>{currentUser?.email}</strong>) para acceder a sesiones, dispositivos, colaboradores, horarios y bitácora.
+          </p>
+
+          <form onSubmit={handleUnlock} className="admin-logs-lock-form">
+            <div className="admin-logs-pwd-wrap">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="Ingresa tu contraseña..."
+                autoFocus
+                required
+                disabled={verifying}
+              />
+              <button
+                type="button"
+                className="admin-logs-eye-btn"
+                onClick={() => setShowPassword(prev => !prev)}
+                tabIndex={-1}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              className="admin-logs-unlock-btn"
+              disabled={verifying}
+            >
+              {verifying ? (
+                <><Loader2 size={18} className="spin" /> Verificando...</>
+              ) : (
+                <><Unlock size={18} /> Desbloquear Gestión Técnica</>
+              )}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   const pendingDevicesCount = devices.filter(d => d.status === 'PENDING').length;
 
   return (
@@ -246,12 +338,12 @@ export default function GestionTecnica() {
           </div>
           <div>
             <h1>Gestión Técnica y Seguridad</h1>
-            <p>Monitoreo en tiempo real, aprobación de estaciones KDS, horarios y políticas</p>
+            <p>Sesiones en tiempo real, dispositivos KDS, colaboradores, bitácora, horarios y políticas</p>
           </div>
         </div>
 
-        <button type="button" className="gt-logs-link-btn" onClick={() => navigate('/admin-logs')}>
-          <Lock size={16} /> Abrir Bitácora (Logs)
+        <button type="button" className="gt-logs-link-btn" onClick={() => setIsUnlocked(false)}>
+          <Lock size={16} /> Bloquear Módulo
         </button>
       </div>
 
@@ -291,6 +383,20 @@ export default function GestionTecnica() {
         >
           <Smartphone size={16} /> Dispositivos ({devices.length})
           {pendingDevicesCount > 0 && <span className="gt-tab-alert">{pendingDevicesCount}</span>}
+        </button>
+        <button
+          type="button"
+          className={`gt-tab-btn ${activeTab === 'USERS' ? 'active' : ''}`}
+          onClick={() => setActiveTab('USERS')}
+        >
+          <Users size={16} /> Colaboradores ({usersList.length})
+        </button>
+        <button
+          type="button"
+          className={`gt-tab-btn ${activeTab === 'LOGS' ? 'active' : ''}`}
+          onClick={() => setActiveTab('LOGS')}
+        >
+          <FileText size={16} /> Bitácora (Logs)
         </button>
         <button
           type="button"
@@ -583,6 +689,20 @@ export default function GestionTecnica() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* TAB: COLABORADORES */}
+      {activeTab === 'USERS' && (
+        <div className="gt-panel">
+          <Colaboradores embedded />
+        </div>
+      )}
+
+      {/* TAB: BITÁCORA (LOGS) */}
+      {activeTab === 'LOGS' && (
+        <div className="gt-panel">
+          <AdminLogs embedded unlockedByParent />
         </div>
       )}
 
