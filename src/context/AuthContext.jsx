@@ -93,11 +93,12 @@ export function AuthProvider({ children }) {
               setRequirePasswordChange(!!data.requirePasswordChange);
               setIsActive(data.active !== false);
             } else {
-              const fallbackName = (user.displayName || user.email?.split('@')[0] || 'Admin').trim();
+              // Principio de Menor Privilegio (PoLP): si no hay perfil en Firestore, rol GUEST sin permisos
+              const fallbackName = (user.displayName || user.email?.split('@')[0] || 'Invitado').trim();
               setUserName(fallbackName);
               setAuditUserName(fallbackName);
-              setUserRole('ADMIN');
-              setUserPermissions({ '*': true });
+              setUserRole('GUEST');
+              setUserPermissions({});
               setAssignedBranchId(null);
               setAssignedBranchName(null);
               setRequirePasswordChange(false);
@@ -243,18 +244,13 @@ export function AuthProvider({ children }) {
   }, [currentUser, inactivityMinutes, forceInactivityLogout, persistLastActivity]);
 
   const roleUpper = (userRole || '').toString().trim().toUpperCase();
-  const emailLower = (currentUser?.email || '').toLowerCase().trim();
   const isAdmin =
     roleUpper === 'ADMIN' ||
     roleUpper === 'SUPERADMIN' ||
     roleUpper === 'ADMINISTRADOR' ||
     roleUpper === 'OWNER' ||
     userPermissions?.['*'] === true ||
-    userPermissions?.['SUPERUSUARIO'] === true ||
-    userPermissions?.['colaboradores'] === true ||
-    emailLower.includes('admin') ||
-    emailLower.includes('sopota') ||
-    emailLower === 'elmermerino04@gmail.com';
+    userPermissions?.['SUPERUSUARIO'] === true;
 
   // Helper function to check permissions
   const hasPermission = (moduleName) => {

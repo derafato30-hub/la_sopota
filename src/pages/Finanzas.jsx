@@ -3,8 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { collection, query, orderBy, getDocs, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, onSnapshot, where, runTransaction, limit } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { logAuditAction } from '../utils/auditLogger';
+import { analizarMovimientoFinanzasIA } from '../utils/aiService';
 import { toast } from 'sonner';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { TrendingUp, Wallet, ArrowRightLeft, FileText, CheckSquare, Plus, Activity, History, Cpu } from 'lucide-react';
 
 function HistorialTab({ accounts }) {
@@ -664,58 +664,8 @@ function RegistrarTab({ accounts, currentUser }) {
     if (!nlpText) return;
     setNlpLoading(true);
     try {
-      const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY);
-      let model = genAI.getGenerativeModel({ 
-        model: "gemini-flash-latest", 
-        generationConfig: { responseMimeType: "application/json" } 
-      });
-
       const accountsList = accounts.filter(a => a.type !== 'PAYABLE').map(a => ({ id: a.id, name: a.name }));
-      
-      const prompt = `
-      Eres un asistente contable experto. Analiza el siguiente texto de un usuario y extrae los datos de la transacción financiera.
-      Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
-      {
-        "txType": "IN" o "OUT" o "TRANSFER",
-        "amount": número,
-        "category": "ID_CATEGORIA" (solo si IN o OUT),
-        "desc": "Breve descripción corta del motivo",
-        "sourceAccId": "ID_CUENTA" (de donde sale el dinero, null si es IN),
-        "destAccId": "ID_CUENTA" (a donde entra el dinero, null si es OUT)
-      }
-
-      Cuentas disponibles: ${JSON.stringify(accountsList)}
-      
-      Categorías de EGRESO (OUT): INVERSION, PLANILLA, CAJA_CHICA, CUENTAS_PAGADAS, GASTO_PERSONAL, AJUSTE_NEGATIVO
-      Categorías de INGRESO (IN): VENTA_POS, CLUB, COBRO_CREDITO, AJUSTE_POSITIVO
-
-      Reglas muy estrictas:
-      1. Usa inteligencia para deducir la cuenta correcta de la lista de cuentas disponibles. Por ejemplo si dice "atlantida" busca el ID de "Banco Atlántida".
-      2. Si compra producto, materia prima (ej. gallinas, pollo, papas), la categoría es INVERSION.
-      3. Si transfiere o pasa dinero entre cuentas, el txType es TRANSFER, category es nulo, sourceAccId es de donde sale y destAccId a donde entra.
-      4. Si es un pago hacia ellos o un cobro (ej: "me pagaron", "ingresó"), el dinero ENTRA (IN).
-      5. "Cuentas pagadas" es cuando ELLOS pagan una deuda a alguien más. Si les pagan a ellos algo que debían, es COBRO_CREDITO.
-
-      Texto del usuario a analizar: "${nlpText}"
-      `;
-
-      let result;
-      try {
-        result = await model.generateContent(prompt);
-      } catch (err) {
-        if (err.message && err.message.includes('503')) {
-          console.warn('Servidores de Google saturados (503). Intentando con el modelo de respaldo (gemini-pro-latest)...');
-          model = genAI.getGenerativeModel({ 
-            model: "gemini-pro-latest", 
-            generationConfig: { responseMimeType: "application/json" } 
-          });
-          result = await model.generateContent(prompt);
-        } else {
-          throw err;
-        }
-      }
-      const text = result.response.text();
-      const data = JSON.parse(text);
+      const data = await analizarMovimientoFinanzasIA(nlpText, accountsList);
 
       if (data.txType) setTxType(data.txType);
       if (data.amount) setAmount(data.amount);

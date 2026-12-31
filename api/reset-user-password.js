@@ -21,10 +21,10 @@ function getFirebaseAdmin() {
   });
 }
 
-function isCallerAdmin(userDocData, email = '') {
+function isCallerAdmin(userDocData, decodedToken) {
+  if (decodedToken?.isAdmin === true) return true;
   const roleUpper = (userDocData?.role || '').toString().trim().toUpperCase();
   const perms = userDocData?.permissions || {};
-  const emailLower = (email || '').toLowerCase().trim();
 
   return (
     roleUpper === 'ADMIN' ||
@@ -32,11 +32,7 @@ function isCallerAdmin(userDocData, email = '') {
     roleUpper === 'ADMINISTRADOR' ||
     roleUpper === 'OWNER' ||
     perms['*'] === true ||
-    perms['SUPERUSUARIO'] === true ||
-    perms['colaboradores'] === true ||
-    emailLower.includes('admin') ||
-    emailLower.includes('sopota') ||
-    emailLower === 'elmermerino04@gmail.com'
+    perms['SUPERUSUARIO'] === true
   );
 }
 
@@ -62,7 +58,7 @@ export default async function handler(req, res) {
     const callerSnap = await db.collection('users').doc(callerUid).get();
     const callerData = callerSnap.exists ? callerSnap.data() : {};
 
-    if (!isCallerAdmin(callerData, callerEmail)) {
+    if (!isCallerAdmin(callerData, decodedToken)) {
       return res.status(403).json({ error: 'No tienes permisos de administrador para cambiar contraseñas.' });
     }
 
