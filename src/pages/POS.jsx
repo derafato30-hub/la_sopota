@@ -60,6 +60,11 @@ export default function POS() {
   const [driverPhone, setDriverPhone] = useState('');
   const [payDriverFromRegister, setPayDriverFromRegister] = useState(true);
 
+  // Table assignment ("Consumiendo en el Local")
+  const [tableModalOrder, setTableModalOrder] = useState(null);
+  const [selectedTableNumber, setSelectedTableNumber] = useState('1');
+  const [customTableInput, setCustomTableInput] = useState('');
+
 
   // States for Customer handling State
   const [dailyMenuData, setDailyMenuData] = useState({ carnes: [], acompanantes: [], sopas: [] });
@@ -224,6 +229,52 @@ export default function POS() {
     });
   };
 
+  const openTableModal = (order) => {
+    const existing = order?.tableNumber ? String(order.tableNumber) : '1';
+    setTableModalOrder(order);
+    if (['1', '2', '3', '4', '5'].includes(existing)) {
+      setSelectedTableNumber(existing);
+      setCustomTableInput('');
+    } else {
+      setSelectedTableNumber('CUSTOM');
+      setCustomTableInput(existing);
+    }
+  };
+
+  const handleAssignTable = async (e) => {
+    if (e) e.preventDefault();
+    if (!tableModalOrder) return;
+    const finalTable =
+      selectedTableNumber === 'CUSTOM'
+        ? customTableInput.trim()
+        : selectedTableNumber;
+    if (!finalTable) {
+      toast.error('Selecciona o escribe un número de mesa.');
+      return;
+    }
+    const targetOrder = tableModalOrder;
+    await runLockedAction(`table-${targetOrder.id}`, async () => {
+      try {
+        await updateDoc(doc(db, 'orders', targetOrder.id), {
+          estadoCocina: 'LISTO',
+          estadoEntrega: 'CONSUMIENDO',
+          tableNumber: finalTable
+        });
+        await logAuditAction(
+          'ASIGNAR_MESA',
+          'POS',
+          `Orden de ${targetOrder.clientName} pasada a Consumiendo en el Local (Mesa ${finalTable})`,
+          currentUser
+        );
+        toast.success(`🍽️ ${targetOrder.clientName} asignado a Mesa ${finalTable}`);
+        setTableModalOrder(null);
+      } catch (err) {
+        console.error(err);
+        toast.error('Error al asignar la mesa.');
+      }
+    });
+  };
+
   const handleDropOnColumn = async (targetColumn) => {
     const order = draggedOrder;
     setDraggedOrder(null);
@@ -238,6 +289,12 @@ export default function POS() {
     } else if (targetColumn === 'LISTO' && (order.estadoCocina !== 'LISTO' || order.estadoEntrega !== 'EN_LOCAL')) {
       await updateOrderStatus(order.id, 'estadoCocina', 'LISTO', { estadoEntrega: 'EN_LOCAL' });
       toast.success(`Orden de ${order.clientName} marcada como Lista`);
+    } else if (targetColumn === 'CONSUMIENDO') {
+      if (order.orderType !== 'LOCAL') {
+        toast.warning('Solo los pedidos de "Comer Aquí" pueden pasar a Consumiendo en el Local.');
+        return;
+      }
+      openTableModal(order);
     } else if (targetColumn === 'ENTREGADO' && order.estadoEntrega !== 'ENTREGADO') {
       if (order.estadoCocina !== 'LISTO') {
         await updateOrderStatus(order.id, 'estadoCocina', 'LISTO');
@@ -1139,8 +1196,13 @@ export default function POS() {
           </span>
         </div>
 
-        {(o.deliveryTime || o.scheduledTime || o.driverName || drinks.length > 0) && (
+        {(o.tableNumber || o.deliveryTime || o.scheduledTime || o.driverName || drinks.length > 0) && (
           <div className="pos-card-alerts-row">
+            {o.tableNumber && (
+              <span className="pos-table-pill">
+                🪑 Mesa {o.tableNumber}
+              </span>
+            )}
             {drinks.length > 0 && (
               <span className="pos-drink-alert-pill" title={drinks.join(', ')}>
                 🥤 {drinks.length === 1 ? drinks[0] : `${drinks.length} Frescos/Bebidas`}
@@ -1265,6 +1327,42 @@ export default function POS() {
                         <span>Enviar en Ruta</span>
                       </button>
                     ) : (
+                      <>
+                        {isLocal && (
+                          <button
+                            type="button"
+                            className="pos-action-btn btn-table"
+                            disabled={anyCardBusy}
+                            onClick={() => openTableModal(o)}
+                          >
+                            <Utensils size={16} />
+                            <span>Pasar a Mesa (Consumiendo)</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="pos-action-btn btn-deliver"
+                          disabled={anyCardBusy}
+                          onClick={() => handleMarkDelivered(o)}
+                        >
+                          {statusBusy ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
+                          <span>{statusBusy ? 'Procesando...' : 'Entregar en Local'}</span>
+                        </button>
+                      </>
+                    )
+                  )}
+
+                  {colType === 'CONSUMIENDO' && (
+                    <>
+                      <button
+                        type="button"
+                        className="pos-action-btn btn-table"
+                        disabled={anyCardBusy}
+                        onClick={() => openTableModal(o)}
+                      >
+                        <Utensils size={16} />
+                        <span>Cambiar Mesa ({o.tableNumber ? `Mesa ${o.tableNumber}` : 'Asignar'})</span>
+                      </button>
                       <button
                         type="button"
                         className="pos-action-btn btn-deliver"
@@ -1272,9 +1370,9 @@ export default function POS() {
                         onClick={() => handleMarkDelivered(o)}
                       >
                         {statusBusy ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
-                        <span>{statusBusy ? 'Procesando...' : 'Entregar en Local'}</span>
+                        <span>{statusBusy ? 'Procesando...' : 'Finalizar / Entregado'}</span>
                       </button>
-                    )
+                    </>
                   )}
 
                   {/* BOTÓN COBRAR O IMPRIMIR */}
@@ -1303,7 +1401,7 @@ export default function POS() {
                   )}
 
                   {/* REENVIAR A COCINA (para agregar otra sopa o rehacer pedido ya listo/entregado) */}
-                  {(colType === 'LISTO' || colType === 'PENDIENTE_PAGO' || colType === 'FINALIZADO') && (
+                  {(colType === 'LISTO' || colType === 'CONSUMIENDO' || colType === 'PENDIENTE_PAGO' || colType === 'FINALIZADO') && (
                     <button
                       type="button"
                       className="pos-action-btn btn-reopen-kitchen"
@@ -1380,6 +1478,7 @@ export default function POS() {
   const draftOrders = activeOrders.filter(o => o.estadoCocina === 'BORRADOR');
   const kitchenOrders = activeOrders.filter(o => o.estadoCocina === 'PENDIENTE');
   const readyOrders = activeOrders.filter(o => o.estadoCocina === 'LISTO' && o.estadoEntrega === 'EN_LOCAL');
+  const consumingOrders = activeOrders.filter(o => o.estadoCocina === 'LISTO' && o.estadoEntrega === 'CONSUMIENDO');
   const unpaidDeliveredOrders = activeOrders.filter(o => o.estadoPago === 'PENDIENTE' && o.estadoEntrega === 'ENTREGADO');
   const finishedOrders = activeOrders.filter(o => o.estadoEntrega === 'ENTREGADO' && (o.estadoPago === 'PAGADO' || o.estadoPago === 'CREDITO' || o.estadoPago === 'CONSUMO_PROPIO'));
 
@@ -1454,6 +1553,25 @@ export default function POS() {
               {readyOrders.map(o => renderOrderCard(o, 'LISTO'))}
             </AnimatePresence>
             {readyOrders.length === 0 && <p className="kanban-empty-msg">No hay órdenes listas en local.</p>}
+          </div>
+        </div>
+
+        {/* COLUMNA 3.5: Consumiendo en el Local */}
+        <div
+          className={`kanban-col col-consuming ${dragOverCol === 'CONSUMIENDO' ? 'is-drag-over' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDragOverCol('CONSUMIENDO'); }}
+          onDragLeave={() => setDragOverCol(null)}
+          onDrop={e => { e.preventDefault(); handleDropOnColumn('CONSUMIENDO'); }}
+        >
+          <div className="kanban-col-header header-consuming">
+            <h3>🍽️ Consumiendo en el Local</h3>
+            <span className="kanban-col-count">{consumingOrders.length}</span>
+          </div>
+          <div className="kanban-col-list">
+            <AnimatePresence>
+              {consumingOrders.map(o => renderOrderCard(o, 'CONSUMIENDO'))}
+            </AnimatePresence>
+            {consumingOrders.length === 0 && <p className="kanban-empty-msg">Sin clientes en mesa.</p>}
           </div>
         </div>
 
@@ -2643,6 +2761,83 @@ export default function POS() {
                 } catch(e) { console.error(e); }
               }}>Guardar Cliente</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE ASIGNACIÓN DE MESA (CONSUMIENDO EN EL LOCAL) */}
+      {tableModalOrder && (
+        <div className="modal-overlay" style={{ zIndex: 9999 }} onClick={() => setTableModalOrder(null)}>
+          <div className="modal-card card pos-table-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Utensils size={20} color="#38bdf8" /> Asignar Mesa
+              </h2>
+              <button type="button" className="icon-btn" onClick={() => setTableModalOrder(null)}>✕</button>
+            </div>
+            <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0 0 1rem' }}>
+              Pedido de <strong style={{ color: '#f8fafc' }}>{tableModalOrder.clientName}</strong> — pasará a{' '}
+              <strong style={{ color: '#38bdf8' }}>Consumiendo en el Local</strong>.
+            </p>
+
+            <form onSubmit={handleAssignTable}>
+              <div className="pos-table-grid">
+                {['1', '2', '3', '4', '5'].map(num => {
+                  const occupiedBy = consumingOrders.find(
+                    c => String(c.tableNumber) === num && c.id !== tableModalOrder.id
+                  );
+                  const isSelected = selectedTableNumber === num;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      className={`pos-table-btn ${isSelected ? 'is-selected' : ''} ${occupiedBy ? 'is-occupied' : ''}`}
+                      onClick={() => setSelectedTableNumber(num)}
+                    >
+                      <span className="pos-table-btn-num">Mesa {num}</span>
+                      <span className="pos-table-btn-sub">
+                        {occupiedBy ? `Ocupada (${occupiedBy.clientName.split(' ')[0]})` : 'Disponible'}
+                      </span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`pos-table-btn ${selectedTableNumber === 'CUSTOM' ? 'is-selected' : ''}`}
+                  onClick={() => setSelectedTableNumber('CUSTOM')}
+                >
+                  <span className="pos-table-btn-num">Otra</span>
+                  <span className="pos-table-btn-sub">Personalizada</span>
+                </button>
+              </div>
+
+              {selectedTableNumber === 'CUSTOM' && (
+                <div className="form-group" style={{ marginTop: '0.85rem' }}>
+                  <label>Número o nombre de mesa</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Ej: 6, Barra, Terraza..."
+                    value={customTableInput}
+                    onChange={e => setCustomTableInput(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+              )}
+
+              <div className="form-actions" style={{ marginTop: '1.25rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => setTableModalOrder(null)}>
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={!!busyActions[`table-${tableModalOrder.id}`]}
+                >
+                  Confirmar Mesa
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
