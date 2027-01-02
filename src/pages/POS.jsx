@@ -1556,24 +1556,25 @@ export default function POS() {
           </div>
         </div>
 
-        {/* COLUMNA 3.5: Consumiendo en el Local */}
-        <div
-          className={`kanban-col col-consuming ${dragOverCol === 'CONSUMIENDO' ? 'is-drag-over' : ''}`}
-          onDragOver={e => { e.preventDefault(); setDragOverCol('CONSUMIENDO'); }}
-          onDragLeave={() => setDragOverCol(null)}
-          onDrop={e => { e.preventDefault(); handleDropOnColumn('CONSUMIENDO'); }}
-        >
-          <div className="kanban-col-header header-consuming">
-            <h3>🍽️ Consumiendo en el Local</h3>
-            <span className="kanban-col-count">{consumingOrders.length}</span>
+        {/* COLUMNA 3.5: Consumiendo en el Local (solo visible cuando hay pedidos en mesa) */}
+        {consumingOrders.length > 0 && (
+          <div
+            className={`kanban-col col-consuming ${dragOverCol === 'CONSUMIENDO' ? 'is-drag-over' : ''}`}
+            onDragOver={e => { e.preventDefault(); setDragOverCol('CONSUMIENDO'); }}
+            onDragLeave={() => setDragOverCol(null)}
+            onDrop={e => { e.preventDefault(); handleDropOnColumn('CONSUMIENDO'); }}
+          >
+            <div className="kanban-col-header header-consuming">
+              <h3>🍽️ Consumiendo en el Local</h3>
+              <span className="kanban-col-count">{consumingOrders.length}</span>
+            </div>
+            <div className="kanban-col-list">
+              <AnimatePresence>
+                {consumingOrders.map(o => renderOrderCard(o, 'CONSUMIENDO'))}
+              </AnimatePresence>
+            </div>
           </div>
-          <div className="kanban-col-list">
-            <AnimatePresence>
-              {consumingOrders.map(o => renderOrderCard(o, 'CONSUMIENDO'))}
-            </AnimatePresence>
-            {consumingOrders.length === 0 && <p className="kanban-empty-msg">Sin clientes en mesa.</p>}
-          </div>
-        </div>
+        )}
 
         {/* COLUMNA 4: Pendientes de Pago */}
         <div
