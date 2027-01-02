@@ -1556,8 +1556,10 @@ export default function POS() {
           </div>
         </div>
 
-        {/* COLUMNA 3.5: Consumiendo en el Local (solo visible cuando hay pedidos en mesa) */}
-        {consumingOrders.length > 0 && (
+        {/* COLUMNA 3.5: Consumiendo en el Local (visible desde que hay un pedido Comer Aquí en Cocina/Listos o en mesa) */}
+        {(consumingOrders.length > 0 ||
+          kitchenOrders.some(o => o.orderType === 'LOCAL') ||
+          readyOrders.some(o => o.orderType === 'LOCAL')) && (
           <div
             className={`kanban-col col-consuming ${dragOverCol === 'CONSUMIENDO' ? 'is-drag-over' : ''}`}
             onDragOver={e => { e.preventDefault(); setDragOverCol('CONSUMIENDO'); }}
@@ -1572,6 +1574,9 @@ export default function POS() {
               <AnimatePresence>
                 {consumingOrders.map(o => renderOrderCard(o, 'CONSUMIENDO'))}
               </AnimatePresence>
+              {consumingOrders.length === 0 && (
+                <p className="kanban-empty-msg">Arrastra aquí un pedido de Comer Aquí para asignarle mesa.</p>
+              )}
             </div>
           </div>
         )}
