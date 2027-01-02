@@ -142,7 +142,9 @@ export function AuthProvider({ children }) {
       doc(db, 'app_config', 'security'),
       (snap) => {
         if (snap.exists() && snap.data().inactivityTimeoutMinutes !== undefined) {
-          setInactivityMinutes(Number(snap.data().inactivityTimeoutMinutes));
+          const mins = Number(snap.data().inactivityTimeoutMinutes);
+          setInactivityMinutes(mins);
+          setSessionPolicy(prev => (prev ? { ...prev, inactivityTimeoutMinutes: mins } : prev));
         } else {
           setInactivityMinutes(DEFAULT_INACTIVITY_MINUTES);
         }
